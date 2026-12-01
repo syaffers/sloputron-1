@@ -1,0 +1,216 @@
+# T1 — The timing-isolation theorem (statement, before any proof)
+
+**Status:** draft for the owner to review, 2026-12-01. Nothing here is proven yet. Decision:
+D-010. Rules from D-010:
+- the theorem is fixed before any proof runs;
+- the proofs are unbounded (k-induction);
+- planted leaks must make them fail;
+- cover checks guard against vacuous proofs.
+
+**Design under study:** `rtl/core/f1_core.sv` at commit b239075. Parameters: N = 4 threads,
+DA = 12 data-address bits, ISA 1.0.
+
+## 1. What we want to say, in plain words
+
+1. **Fixed schedule.** Once the start-up hold is over, the core finishes exactly one
+   instruction every clock. The threads take turns 0, 1, 2, 3, 0, … whatever the programs
+   do. So each thread finishes exactly one instruction every 4 clocks.
+2. **Nothing is lost or repeated.** Each thread's first instruction is at address 0. Each
+   later one is at the address its previous instruction said to go to next.
+3. **No thread can see another, except through memory and I/O.** Take two runs of the core.
+   Suppose thread 0 sees the same instructions and the same loaded data in both. Then
+   thread 0 does exactly the same things at exactly the same clocks in both runs, however
+   different the other three threads are. "The same things" covers every result, register
+   write, address and jump. "The same clocks" is what rules out timing leaks.
+
+Sentence 3 is *non-interference*. The two places where threads may legitimately affect each
+other, shared memory and the I/O devices, are stated as premises, not hidden. Section 5
+shows what follows for the real board, where those two places exist.
+
+## 2. The model
+
+The core is a synchronous circuit, so it is a machine that takes one step per clock:
+
+| symbol | meaning |
+|---|---|
+| t ∈ ℕ | clock number. t = 0 is the first clock after configuration |
+| σ_t ∈ Σ | the full state at clock t: every flip-flop and every BRAM word in `f1_core` |
+| σ_init | the configured state: every BRAM and register at its `initial` value (PC = 0, C = 0, r15 = thread number, the rest 0) |
+| ι_t = (run_t, insn_t, drd_t) | the inputs at clock t |
+| σ_{t+1} = δ(σ_t, ι_t) | the step function, i.e. the RTL |
+| R_t = λ(σ_t, ι_t) | the outputs at clock t: the retirement record (below) and the memory port |
+| ρ = (ι_0, ι_1, …) | a *run*: an infinite input sequence. With σ_0 = σ_init, it fixes everything |
+
+**The retirement record R_t** is the `rvfi_*` port: valid_t, thread_t, pc_t, insn_t,
+pc_next_t, c_t, rd_we_t, rd_t, rd_wdata_t, mem_re_t, mem_we_t, mem_addr_t, mem_rdata_t and
+mem_wdata_t. When valid_t = 1, it describes the instruction that finished at clock t.
+
+**The memory port M_t** is what the core sends out: iaddr_t, daddr_t, dre_t, dwe_t, dwa_t,
+dwd_t.
+
+**Which thread owns which clock.** The thread counter `th` starts at 0 and counts every
+clock, with nothing able to stop it. So at clock t the four stages hold these threads:
+
+| stage | what happens there | thread at clock t | thread j is there when |
+|---|---|---|---|
+| S0 | its PC goes out on `iaddr` | t mod 4 | t ≡ j |
+| S1 | its instruction arrives on `insn` | (t − 1) mod 4 | t ≡ j + 1 |
+| S2 | ALU, next PC, the data address goes out | (t − 2) mod 4 | t ≡ j + 2 |
+| S3 | it finishes; loaded data arrives on `drd`; register write | (t − 3) mod 4 | t ≡ j + 3 |
+
+(All congruences are mod 4.) This table is a claim about the RTL. Theorem 1 below proves it.
+The later theorems use it to say "the clocks that belong to thread j" without naming any
+internal signal.
+
+## 3. Premises (what the theorems assume)
+
+Everything the theorems rely on is listed here. If any of these is false, the theorems say
+nothing.
+
+- **A1 — Synchronous semantics.** The chip behaves as the RTL says, clock by clock. On the
+  board this holds only while every path meets timing. Above that clock, delays can depend on
+  data and the theorems do not apply. This is where T5 meets T1.
+- **A2 — The primitives.** `SB_LUT4` and `SB_CARRY` behave as Yosys's simulation models
+  (`cells_sim.v`) say. The proofs use those models, not our Verilator ones, which are a
+  copy.
+- **A3 — Configured state.** At t = 0 the state is σ_init. On the board, BRAMs read wrong
+  for a short time after configuration (Phase 3). The start-up hold exists to cover that, so
+  A3 is assumed to hold once the hold is over.
+- **A4 — Same run signal.** In two-run statements, run_t is the same in both runs. It comes
+  from the PLL lock and is not under any thread's control.
+- **A5 — Logic only.** The theorems are about the logical behaviour of the RTL. Power
+  draw, electromagnetic emissions and temperature are outside the model.
+
+## 4. The theorems
+
+**Theorem 1 (fixed schedule).** For every run ρ:
+
+  (a) for all t ≥ 3: thread_t = (t − 3) mod 4;
+
+  (b) valid_t depends only on run_0 … run_t, and once it is 1 it stays 1:
+  valid_t = 1 ⇒ valid_{t+1} = 1.
+
+In words, the order of the threads and the clock at which the core starts retiring do not
+depend on any program, instruction or data.
+
+**Theorem 2 (no instruction lost or repeated).** For every run ρ and every t ≥ 4:
+
+  (a) if valid_t = 1 and valid_{t−4} = 1, then pc_t = pc_next_{t−4};
+
+  (b) if valid_t = 1 and valid_{t−4} = 0, then pc_t = 0.
+
+With Theorem 1, the first retired instruction of each thread is at address 0. After that,
+each thread finishes the instruction its previous one pointed to, exactly 4 clocks later.
+
+**Theorem 3 (non-interference, for each thread j ∈ {0, 1, 2, 3}).** Take two runs, A and B,
+both from σ_init. For every T ∈ ℕ, if the premises hold for all t < T:
+
+- (P1) run^A_t = run^B_t;
+- (P2) insn^A_t = insn^B_t whenever t ≡ j + 1;
+- (P3) drd^A_t = drd^B_t whenever t ≡ j + 3,
+
+then the conclusions hold for all t ≤ T:
+
+- (C1) R^A_t = R^B_t whenever t ≡ j + 3, every field of the record. Except for
+  mem_rdata_t, which is drd_t itself and is covered by P3 when t < T, the record at clock t
+  is a function of the state and of inputs before t.
+- (C2) iaddr^A_t = iaddr^B_t whenever t ≡ j;
+  daddr, dre, dwe, dwa and dwd are equal in A and B whenever t ≡ j + 2.
+
+Notes on the form:
+- **Nothing is assumed about the other threads.** Their instructions and their loaded data
+  may differ between A and B in any way, at every clock. They may run different programs,
+  or random words. This makes the theorem stronger than "for any program".
+- **The "if the premises hold up to T, then the conclusions hold up to T" form is
+  deliberate.** In section 5, thread j's instructions come from a ROM addressed by thread j's
+  own PC. P2 then depends on C2 at an earlier clock. A theorem that assumed P2 for all time
+  up front would make that step circular. In the prefix form it is a plain induction on T.
+- **C1 says when, as well as what.** By Theorem 1, valid_t and thread_t do not depend on the
+  run. So "equal records at every clock" means thread j finishes the same instructions at
+  the same clocks in A and B. That is what timing isolation means here.
+
+## 5. What this means on the board
+
+The board connects `insn` to a ROM and `drd` to RAM or I/O (`rtl/board/sloputron.sv`). Two
+corollaries carry Theorem 3 over to it. They are proved by hand from Theorem 3, and this is
+where a proof checker (section 6) earns its place.
+
+**Corollary 3.1 (shared program ROM).** Suppose both runs use the same ROM contents P, and
+insn_{t+1} = P[iaddr_t] at every clock. Then P2 holds for all t, by induction on T:
+- insn at clock t + 1 ≡ j + 1 is P[iaddr_t] with t ≡ j;
+- iaddr_t is equal in A and B by C2, which holds up to T because P2 held before T.
+
+So thread j behaves identically whatever the other threads' state is: their registers,
+PCs and data, and which part of P they run.
+
+**Corollary 3.2 (memory partition).** Suppose:
+- the data RAM is a plain memory: a load returns the last value stored at that address, or
+  the configured value;
+- there is a set of addresses D_j such that thread j loads only from D_j, and no other thread
+  ever stores into D_j.
+
+Then P3 holds. By C2, thread j's load addresses and its own stores are equal in A and B, and
+no one else changes those words. Two facts about the core make this hold without extra
+conditions:
+- only one thread is in S2 at any clock, so loads and stores from different threads never
+  happen on the same clock;
+- the address goes out at S2 and the data comes back at S3 of the same thread.
+
+**The intended channels** are where 3.2's conditions fail on the board. Each is a real way
+for threads to communicate, and the theorem names it instead of hiding it:
+- **Shared RAM**, when a thread loads from an address another thread stores to. That is
+  communication by design.
+- **UART_STATUS (0xFFD)** returns the transmitter's busy bit. Any thread's write to
+  UART_TX sets it.
+- **UART_TX (0xFFC)**: a write is dropped while the transmitter is busy. So whether thread
+  j's byte goes out depends on other threads.
+- **UART_RX (0xFFE)**: a read clears the "byte waiting" flag for every thread.
+- **LED (0xFFF)** is write-only and returns nothing. It is not a channel *into* a thread.
+
+## 6. How it will be checked, and the role of Lean
+
+| part | tool | why that tool |
+|---|---|---|
+| Theorems 1–3 | **SymbiYosys** (`sby`, in the pinned toolchain), k-induction with an SMT solver | it reads the actual RTL. The proof is about the same Verilog that becomes the bitstream, not a hand-written copy of it |
+| Theorem 3's two runs | a wrapper with two copies of `f1_core` (*self-composition*); the premises become `assume`, the conclusions `assert` | the standard way to state "two runs" to a model checker |
+| Corollaries 3.1, 3.2 and the prefix-form induction | by hand first; **Lean 4** if the owner wants it machine-checked | these are short mathematical arguments about traces, which an SMT model checker does not express well |
+| the post-synthesis netlist | the same `sby` checks on Yosys's synthesised netlist (later) | closes part of the gap between the RTL and what is placed |
+
+**Lean cannot read Verilog.** Proving the theorems themselves in Lean would mean writing the
+CPU a second time, in Lean, and the proof would then be about that copy. Hence the split:
+- SymbiYosys proves the facts about the circuit;
+- Lean, optionally, checks the reasoning that turns those facts into the board-level
+  statements.
+
+The split also makes clear what each part trusts. The circuit part trusts Yosys and the SMT
+solver. The corollaries trust Lean's kernel.
+
+**Planted leaks.** Each must make at least one theorem fail. Otherwise the checks are too
+weak:
+
+| leak | built as | must break |
+|---|---|---|
+| L1 | the parked PC+2 skip flag, done wrongly: one flag shared by all threads, not one per thread | Theorem 3 |
+| L2 | the carry flag in one flip-flop instead of beside each PC in `pcm` | Theorem 3 |
+| L3 | register-file aliasing: thread 1's writes to r15 land in thread 0's r15 | Theorem 3 |
+| L4 | a data-dependent stall: `th` waits one clock after any load from I/O | Theorems 1 and 3 |
+| L5 | a forwarding "optimisation": S1 takes a register value from S3's write when the register numbers match, ignoring the thread | Theorem 3 |
+| L6 | the next PC skips one instruction when another thread stores to RAM | Theorem 2 |
+
+**Cover checks** (each must be *reachable*, or the proof is vacuous):
+- thread j retires each instruction format at least once: ALU immediate, ALU register,
+  load, store, ldhi, skip taken, skip not taken, jal, jmp, bcc and bcs;
+- in Theorem 3, the other threads' registers differ between A and B at some clock;
+- valid_t = 1 is reached.
+
+**What is not covered:**
+- the physical channels in A5;
+- running above the clock where timing is met (A1);
+- the board's I/O devices themselves, beyond naming them above;
+- whether the synthesis and place-and-route tools are correct.
+
+## 7. Questions for the owner
+1. Is Theorem 3's notion of "the same things at the same clocks" what you mean by isolation?
+   A stronger option would be to let the other threads also start from *different* states,
+   not only receive different inputs.
+2. Do we want Lean for the corollaries now, or after the SymbiYosys proofs work?
