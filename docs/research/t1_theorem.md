@@ -109,13 +109,15 @@ both from σ_init. For every T ∈ ℕ, if the premises hold for all t < T:
 - (P2) insn^A_t = insn^B_t whenever t ≡ j + 1;
 - (P3) drd^A_t = drd^B_t whenever t ≡ j + 3,
 
-then the conclusions hold for all t ≤ T:
+then:
 
-- (C1) R^A_t = R^B_t whenever t ≡ j + 3, every field of the record. Except for
-  mem_rdata_t, which is drd_t itself and is covered by P3 when t < T, the record at clock t
-  is a function of the state and of inputs before t.
-- (C2) iaddr^A_t = iaddr^B_t whenever t ≡ j;
-  daddr, dre, dwe, dwa and dwd are equal in A and B whenever t ≡ j + 2.
+- (C1) for all t < T with t ≡ j + 3: R^A_t = R^B_t, every field of the record;
+- (C2) for all t ≤ T: iaddr^A_t = iaddr^B_t whenever t ≡ j; and daddr, dre, dwe, dwa and
+  dwd are equal in A and B whenever t ≡ j + 2.
+
+C1 stops one clock earlier than C2 because the record at clock t passes that clock's input
+`drd_t` straight through (mem_rdata, and rd_wdata for a load). The memory-port outputs in C2
+come from flip-flops only, so they are fixed by inputs before t.
 
 Notes on the form:
 - **Nothing is assumed about the other threads.** Their instructions and their loaded data
@@ -138,7 +140,8 @@ where a proof checker (section 6) earns its place.
 **Corollary 3.1 (shared program ROM).** Suppose both runs use the same ROM contents P, and
 insn_{t+1} = P[iaddr_t] at every clock. Then P2 holds for all t, by induction on T:
 - insn at clock t + 1 ≡ j + 1 is P[iaddr_t] with t ≡ j;
-- iaddr_t is equal in A and B by C2, which holds up to T because P2 held before T.
+- iaddr_t is equal in A and B by C2, applied with T = t. That needs P2 only at clocks
+  before t, which the induction has already established.
 
 So thread j behaves identically whatever the other threads' state is: their registers,
 PCs and data, and which part of P they run.

@@ -78,6 +78,7 @@ docs/phase3/              Phase 3: summary.md (outcome, lessons), benchmarks.md 
 docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2b, board sweep), board_sweep.csv
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010)
+docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
 docs/decisions/           decision record index
 baselines/                uniform harnesses for third-party cores + build.sh + results CSVs
 prims/                    primitive cost table: prims.sv, run.py (harness + 16-seed sweep), prims.csv
