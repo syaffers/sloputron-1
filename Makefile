@@ -100,7 +100,7 @@ PNR_FLAGS := --hx1k --package tq144 --pcf $(PCF) --freq $(FREQ) --timing-allow-f
 VWARN     := -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT
 VSIMFLAGS := $(VWARN) -Wno-UNUSEDSIGNAL -Wno-ZERODLY --binary --timing -j 0
 
-.PHONY: help all bits bit prog sweep report check sim lint uart-test isa isa-test iss iss-test toolchain versions clean
+.PHONY: help all bits bit prog sweep report check sim lint formal formal-leaks uart-test isa isa-test iss iss-test toolchain versions clean
 help:
 	@echo "make bits                  bitstreams for all designs -> build/<design>.bin (seed $(SEED))"
 	@echo "make bit  D=uart_echo      one bitstream"
@@ -112,6 +112,8 @@ help:
 	@echo "make iss / iss-test        build the C ISS (build/iss/slp-iss) / check it on the programs and kernels"
 	@echo "make sim-lockstep          the CPU checked instruction by instruction against the ISS"
 	@echo "make lint                  Verilator lint of every design"
+	@echo "make formal                T1 proofs and covers with SymbiYosys (docs/research/t1_theorem.md)"
+	@echo "make formal-leaks          the planted leaks: each must fail its theorem"
 	@echo "make sweep                 $(SEEDS)-seed nextpnr sweep of every design"
 	@echo "make report NOTE='...'     sweep + append rows to results.csv (do this before committing hardware changes)"
 	@echo "make check  [BASE=rev]     CI gate: budget, stale results.csv, silent regressions"
@@ -119,6 +121,13 @@ help:
 	@echo "(UART port: $(PORT))"
 
 all: bits
+
+# ---- formal (T1, docs/research/t1_theorem.md) -----------------------------------------
+formal:
+	formal/run.py
+
+formal-leaks:
+	formal/run.py --leaks
 
 # ---- synthesis ------------------------------------------------------------------
 $(B)/%/synth.json: $$($$*_SRC)

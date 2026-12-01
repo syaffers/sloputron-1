@@ -53,7 +53,8 @@ entirely in an iCE40HX1K-TQ144.
   decode header and the docs, and it drives the assembler (customasm dropped, D-008).
 - The C99 cycle-counting ISS (`iss/`) checks the RTL in Verilator lockstep through the
   RVFI-style retirement port of `f1_core` (`docs/phase3/verification.md`).
-- Planned: SymbiYosys formal checks; icebram + iceprog for program loading.
+- SymbiYosys formal proofs (T1, `formal/`, `make formal`). Planned: icebram + iceprog for
+  program loading.
 - nextpnr flags: `--hx1k --package tq144 --freq 100 --timing-allow-fail`, seeds 1..16.
 
 ## Layout
@@ -69,6 +70,7 @@ isa/                      the ISA: isa.toml (single source), isa.py/asm.py (asse
 iss/                      C99 ISS (iss.c, slp-iss CLI in main.c), DPI glue for lockstep (dpi.c), random_rom.py, test_iss.py
 programs/                 assembly programs: demo.s (banner + echo), stress.s (clock-sweep test); make assembles them to build/programs/*.hex
 docs/isa/isa.md           the written ISA spec (generated; edit isa/isa.toml, then `make isa`)
+formal/                   T1 proofs (SymbiYosys): run.py (proofs, covers, planted leaks), t1_*.sv wrappers, f1_pair.svh (two copies), ice40_prims.v (from Yosys, gen_prims.py)
 sim/                      self-checking Verilator testbenches (print PASS or $fatal); lockstep_tb.sv = CPU vs ISS
 docs/process.md           results.csv protocol and CI rules
 docs/phase0/              baselines.md, bibliography.md, tricks.md, shortlist.md (decision D-001)
@@ -100,6 +102,7 @@ make bits / make prog D=uart_echo # build / flash (board machine only)
 make sim lint                     # before every commit (sim also runs isa-test)
 make isa                          # after editing isa/isa.toml: regenerate docs/isa/isa.md, rtl/core/isa_pkg.sv, iss/isa_gen.h
 make iss                          # C ISS -> build/iss/slp-iss (make sim runs iss-test and sim-lockstep)
+make formal / formal-leaks        # T1 proofs and covers / planted leaks must fail
 make report NOTE="..."            # 16-seed sweep -> results.csv rows; required with any rtl/ or board/ change
 make check                        # what CI runs
 cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fetch_baselines.sh)
@@ -177,6 +180,12 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
      - Next: PC+2, start-up hold.
   3. Shorten the critical path (register read → adder → C → `pcm` write): keep C in 4
      flip-flops written a stage later; then the skip path; 8 threads only if needed.
+- **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).
+  - T5 first analysis: in 14 of 34 board builds, nextpnr's figure comes from the UART
+    receiver's counter, not the CPU. Passes and failures overlap at 1.41–1.63× the figure.
+  - T1: theorem stated (`t1_theorem.md`); Theorem 3 in the owner's strong form, where the
+    other threads start from any state. **Theorem 1 (fixed schedule) is proven** by
+    k-induction, and leaks L4 and L7 are caught. Next: Theorem 2, then 3.
 
 Shortlist (D-001), a 2×2 of thread organisation × operand model. D-005 narrowed it to F1
 and F5 (F5 runs F1's ISA on a single thread, D-003). **D-006 chose F1 with 4 threads.**

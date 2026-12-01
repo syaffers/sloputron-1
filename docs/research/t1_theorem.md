@@ -1,7 +1,7 @@
-# T1 — The timing-isolation theorem (statement, before any proof)
+# T1 — The timing-isolation theorem
 
-**Status:** draft for the owner to review, 2026-12-01. Nothing here is proven yet. Decision:
-D-010. Rules from D-010:
+**Status (2026-12-01):** statement reviewed by the owner. Theorem 1 is proven (section 7).
+Theorems 2 and 3 are not proven yet. Decision: D-010. Rules from D-010:
 - the theorem is fixed before any proof runs;
 - the proofs are unbounded (k-induction);
 - planted leaks must make them fail;
@@ -73,9 +73,15 @@ nothing.
 - **A2 — The primitives.** `SB_LUT4` and `SB_CARRY` behave as Yosys's simulation models
   (`cells_sim.v`) say. The proofs use those models, not our Verilator ones, which are a
   copy.
-- **A3 — Configured state.** At t = 0 the state is σ_init. On the board, BRAMs read wrong
-  for a short time after configuration (Phase 3). The start-up hold exists to cover that, so
-  A3 is assumed to hold once the hold is over.
+- **A3 — Configured flip-flops.** At t = 0 every flip-flop outside the BRAMs holds its
+  configured value. That is its `initial` value, or 0 where none is given: iCE40
+  configuration sets every flip-flop.
+  - Theorems 1 and 3 assume nothing about the BRAM contents at t = 0. Theorem 3 assumes only
+    that thread j's own words are the same in both runs.
+  - Only Theorem 2(b) also needs the BRAMs at their configured values (σ_init).
+  - On the board, BRAMs read wrong for a short time after configuration (Phase 3). So
+    Theorems 1 and 3 hold through that glitch as well, while 2(b) relies on the start-up
+    hold.
 - **A4 — Same run signal.** In two-run statements, run_t is the same in both runs. It comes
   from the PLL lock and is not under any thread's control.
 - **A5 — Logic only.** The theorems are about the logical behaviour of the RTL. Power
@@ -102,8 +108,16 @@ depend on any program, instruction or data.
 With Theorem 1, the first retired instruction of each thread is at address 0. After that,
 each thread finishes the instruction its previous one pointed to, exactly 4 clocks later.
 
-**Theorem 3 (non-interference, for each thread j ∈ {0, 1, 2, 3}).** Take two runs, A and B,
-both from σ_init. For every T ∈ ℕ, if the premises hold for all t < T:
+**Theorem 3 (non-interference, for each thread j ∈ {0, 1, 2, 3}).** Take two runs, A and B.
+Thread j's *own words* are pcm[j], rfa[16j … 16j+15] and rfb[16j … 16j+15]. The start
+states must satisfy:
+
+- (P0) every flip-flop is at its configured value (A3), in both runs. Thread j's own words
+  are equal in A and B, with any values. **Every other BRAM word has any value,
+  independently in A and B.** That is, the other threads start with different registers, PCs
+  and carry flags. Even rfa and rfb need not agree with each other.
+
+For every T ∈ ℕ, if the following hold for all t < T:
 
 - (P1) run^A_t = run^B_t;
 - (P2) insn^A_t = insn^B_t whenever t ≡ j + 1;
@@ -120,9 +134,10 @@ C1 stops one clock earlier than C2 because the record at clock t passes that clo
 come from flip-flops only, so they are fixed by inputs before t.
 
 Notes on the form:
-- **Nothing is assumed about the other threads.** Their instructions and their loaded data
-  may differ between A and B in any way, at every clock. They may run different programs,
-  or random words. This makes the theorem stronger than "for any program".
+- **Nothing is assumed about the other threads.** Their start state, their instructions and
+  their loaded data may differ between A and B in any way, at every clock. They may run
+  different programs, or random words, from any state. This makes the theorem stronger
+  than "for any program". The owner chose this strong form on 2026-12-01.
 - **The "if the premises hold up to T, then the conclusions hold up to T" form is
   deliberate.** In section 5, thread j's instructions come from a ROM addressed by thread j's
   own PC. P2 then depends on C2 at an earlier clock. A theorem that assumed P2 for all time
@@ -197,6 +212,7 @@ weak:
 | L2 | the carry flag in one flip-flop instead of beside each PC in `pcm` | Theorem 3 |
 | L3 | register-file aliasing: thread 1's writes to r15 land in thread 0's r15 | Theorem 3 |
 | L4 | a data-dependent stall: `th` waits one clock after any load from I/O | Theorems 1 and 3 |
+| L7 | data-dependent retirement: an instruction is dropped (g0 cleared) when a load is in S2 | Theorem 1(b) |
 | L5 | a forwarding "optimisation": S1 takes a register value from S3's write when the register numbers match, ignoring the thread | Theorem 3 |
 | L6 | the next PC skips one instruction when another thread stores to RAM | Theorem 2 |
 
@@ -212,8 +228,57 @@ weak:
 - the board's I/O devices themselves, beyond naming them above;
 - whether the synthesis and place-and-route tools are correct.
 
-## 7. Questions for the owner
-1. Is Theorem 3's notion of "the same things at the same clocks" what you mean by isolation?
-   A stronger option would be to let the other threads also start from *different* states,
-   not only receive different inputs.
-2. Do we want Lean for the corollaries now, or after the SymbiYosys proofs work?
+## 7. Results
+
+Run with `make formal` (`formal/run.py`). OSS CAD Suite 2026-11-01: Yosys 0.70+286 with the
+slang front end, SymbiYosys, the yices SMT solver. linux-aarch64.
+
+**How the checks are run:**
+- the core is `rtl/core/f1_core.sv`, unmodified;
+- `SB_LUT4` and `SB_CARRY` are copied verbatim from Yosys's `cells_sim.v` by
+  `formal/gen_prims.py` (A2);
+- the script deletes every BRAM initial value, so all BRAM words start free.
+
+| theorem | check | result | time |
+|---|---|---|---|
+| 1 | k-induction proof, STARTUP = 16 | **proven** | 1.4 s |
+| 1 | k-induction proof, STARTUP = 1024 (the board's value) | **proven** | 1.4 s |
+| 1 | covers: retirement starts (clock 20), and with A and B seeing different instructions and data | reached | 2.4 s |
+| 1 | leak L4, bounded check from t = 0 to clock 28 | **caught:** `T1a_thread_b` fails at clock 23 | 16 s |
+| 1 | leak L7, the same | **caught:** `T1b_same_valid` fails at clock 23 | 2 s |
+
+**Theorem 1 is proven in a stronger form than stated.** Two copies of the core share only
+the clock and `run`. Everything else is free in each copy: every instruction, every loaded
+word, every BRAM word at t = 0, and the pipeline flip-flops that have no initial value. The
+assertions:
+- thread_t = (t − 3) mod 4 in both copies;
+- valid is equal in the two copies at every clock, which is "depends only on `run`";
+- valid never falls back to 0.
+
+**Helper invariants.** k-induction needs some facts that hold at every clock to close the
+proof, for example "the thread counter equals t mod 4" and "the hold flags are the same in
+both copies". These *helper invariants* are asserted and proven as well, so they add nothing
+unproven.
+
+**Leaks.**
+- A leak must give a real counterexample: a trace from t = 0, not just a failed induction
+  step. Leak runs therefore use a bounded check that reaches past the start-up hold.
+- Leak runs also switch the helper invariants off. The failure must then come from the
+  theorem's own assertions.
+- At first, L4 was caught only by a helper. The helpers were then separated out.
+
+**A note on how fast it is.** The proof takes 1.4 s, and that is expected. Before solving,
+Yosys removes every part of the circuit that cannot affect the assertions. Here it removed
+all three BRAMs, the decoder and the ALU. That is the solver confirming, not just us claiming,
+that the schedule logic reads no instruction, register or data.
+
+**Changes to the statement since it was written** (the rule is to fix it before proving,
+so every change is recorded):
+1. C1 was narrowed from t ≤ T to t < T, before any proof ran, because the record at
+   clock t passes through drd_t.
+2. The owner strengthened Theorem 3 (P0): the other threads start from arbitrary,
+   different states. A3 changed to match. This was also done before any proof of Theorem 3.
+3. Leak L7 was added, so that Theorem 1(b) has a leak of its own.
+
+**Owner decisions, 2026-12-01:** the strong form of Theorem 3; SymbiYosys only, with no Lean
+for now. The corollaries stay as hand proofs.
