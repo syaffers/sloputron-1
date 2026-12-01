@@ -14,15 +14,47 @@ import argparse, os, re, shutil, subprocess, sys, time
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FORMAL = os.path.join(ROOT, "formal")
 
-# theorem -> (wrapper module, prove depth, cover depth beyond STARTUP)
+# theorem -> (wrapper module, prove depth, cover depth beyond STARTUP, -G parameters,
+#             flip-flops without an initial value: free, or the iCE40's configured 0)
 THEOREMS = {
-    "t1": ("t1_schedule", 8, 12),
+    "t1": ("t1_schedule", 8, 12, "", "free"),
+    "t2": ("t2_continuity", 8, 14, "", "free"),
+    **{f"t3j{j}": ("t3_isolation", 8, 12, f"-G J={j} ", "zero") for j in range(4)},
 }
 
 # Planted leaks: (theorem it must break, description, [(old, new), ...] applied to f1_core.sv)
 LEAKS = {
-    "L4": ("t1", "data-dependent stall: the thread counter waits one clock after a load from I/O",
+    "L4": ("t1 t3j0", "data-dependent stall: the thread counter waits one clock after a load from I/O",
            [("        th  <= thn;\n", "        th  <= (dre && daddr[11]) ? th : thn;\n")]),
+    "L1": ("t3j0", "the parked PC+2 skip flag done wrongly: one flag shared by all threads",
+           [("    logic [TB-1:0] th = '0;\n", "    logic [TB-1:0] th = '0;\n    logic skf = 1'b0;\n"),
+            ("pc1 <= q[10:0] + 11'd1;", "pc1 <= q[10:0] + 11'd1 + 11'(skf);"),
+            ("(sk2 & c) ? pc22 : pc12;", "pc12;"),
+            ("always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};",
+             "always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};\n"
+             "    always_ff @(posedge clk) skf <= g2 & sk2 & c;")]),
+    "L2": ("t3j0", "the carry flag in one flip-flop shared by all threads, not beside each PC",
+           [("    logic [TB-1:0] th = '0;\n", "    logic [TB-1:0] th = '0;\n    logic cshared = 1'b0;\n"),
+            ("        cf1 <= q[11];\n", "        cf1 <= cshared;\n"),
+            ("always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};",
+             "always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};\n"
+             "    always_ff @(posedge clk) if (g2) cshared <= cfn;")]),
+    "L3": ("t3j0", "register-file aliasing: thread 1's writes to r15 land in thread 0's r15",
+           [("rfa[{th3, rd3}] <= wd;", "rfa[(th3 == 2'd1 && rd3 == 4'd15) ? 6'd15 : {th3, rd3}] <= wd;"),
+            ("rfb[{th3, rd3}] <= wd;", "rfb[(th3 == 2'd1 && rd3 == 4'd15) ? 6'd15 : {th3, rd3}] <= wd;")]),
+    "L5": ("t3j0", "forwarding that ignores the thread: S1 takes S3's result when the register numbers match",
+           [("    logic [15:0]   y3;\n    logic          we3, ld3;\n    logic [3:0]    rd3;\n", ""),
+            ("    logic [TB-1:0] th = '0;\n",
+             "    logic [TB-1:0] th = '0;\n    logic [15:0] y3;\n    logic we3, ld3;\n    logic [3:0] rd3;\n"),
+            ("xd    <= rfa[{th1, insn[11:8]}];",
+             "xd    <= (we3 && g3 && rd3 == insn[11:8]) ? y3 : rfa[{th1, insn[11:8]}];")]),
+    "L6": ("t2", "the next PC skips one instruction when another thread stored on the clock before",
+           [("    logic [TB-1:0] th = '0;\n",
+             "    logic [TB-1:0] th = '0;\n    logic st_o = 1'b0;\n    always_ff @(posedge clk) st_o <= dwe;\n"),
+            ("pcm[th2] <= {cfn, pcn};", "pcm[th2] <= {cfn, pcn + 11'(st_o)};")]),
+    "L8": ("t2", "the PC memory is written during the start-up hold (the write is not gated by g2)",
+           [("always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};",
+             "always_ff @(posedge clk) pcm[th2] <= {cfn, pcn};")]),
     "L7": ("t1", "data-dependent retirement: an instruction is dropped when a load is in S2",
            [("        g0 <= go;\n", "        g0 <= go & !dre;\n")]),
 }
@@ -45,14 +77,14 @@ smtbmc yices
 
 [script]
 plugin -i slang
-read_slang -D FORMAL {defs}--top {top} -G STARTUP={startup} isa_pkg.sv f1_core.sv f1_pair.svh {top}.sv
+read_slang -D FORMAL {defs}--top {top} {params}-G STARTUP={startup} isa_pkg.sv f1_core.sv f1_pair.svh {top}.sv
 read_verilog -overwrite ice40_prims.v
 hierarchy -top {top}
 proc
 flatten
 delete t:$meminit_v2 t:$meminit
 prep -top {top}
-
+{ffinit}
 [files]
 {root}/rtl/core/isa_pkg.sv
 f1_core.sv
@@ -63,7 +95,7 @@ f1_core.sv
 
 
 def run(thm, leak=None, startup=16, mode="prove"):
-    top, depth, cextra = THEOREMS[thm]
+    top, depth, cextra, params, ff = THEOREMS[thm]
     job = f"{thm}_{leak or 'core'}_s{startup}_{mode}"
     work = os.path.join(ROOT, "build", "formal", job)
     shutil.rmtree(work, ignore_errors=True)
@@ -77,7 +109,7 @@ def run(thm, leak=None, startup=16, mode="prove"):
             src = src.replace(old, new)
     open(os.path.join(work, "f1_core.sv"), "w").write(src)
     open(os.path.join(work, f"{top}.sby"), "w").write(SBY.format(
-        top=top, defs='-D NO_HELPERS ' if leak else '', depth=depth, cdepth=startup + cextra, startup=startup, root=ROOT, formal=FORMAL))
+        params=params, ffinit='setundef -zero -init\n' if ff == 'zero' else '', top=top, defs='-D NO_HELPERS ' if leak else '', depth=depth, cdepth=startup + cextra, startup=startup, root=ROOT, formal=FORMAL))
     t = time.time()
     p = subprocess.run(["sby", "-f", f"{top}.sby", mode], cwd=work, capture_output=True, text=True)
     status = "PASS" if "DONE (PASS" in p.stdout else "FAIL" if "DONE (FAIL" in p.stdout else "ERROR"
@@ -86,6 +118,50 @@ def run(thm, leak=None, startup=16, mode="prove"):
     if status == "ERROR":
         why = [l for l in p.stdout.splitlines() if "ERROR" in l or "rror" in l][-5:]
     return status, time.time() - t, why, work
+
+
+def structure():
+    """C2 is stated one clock ahead of the premises (t <= T against t < T). SymbiYosys checks
+    "premises up to t => conclusion at t", which implies the stated form only if the C2
+    outputs do not depend combinationally on the inputs at t. Check that on the netlist,
+    and that the check sees the two outputs that do (rd_wdata and mem_rdata pass drd)."""
+    work = os.path.join(ROOT, "build", "formal", "structure")
+    os.makedirs(work, exist_ok=True)
+    js = os.path.join(work, "core.json")
+    subprocess.run(["yosys", "-q", "-m", "slang", "-p",
+                    f"read_slang {ROOT}/rtl/core/isa_pkg.sv {ROOT}/rtl/core/f1_core.sv --top f1_core; "
+                    f"read_verilog -overwrite {FORMAL}/ice40_prims.v; hierarchy -top f1_core; proc; "
+                    f"flatten; prep -top f1_core; write_json {js}"], check=True)
+    import json
+    m = json.load(open(js))["modules"]["f1_core"]
+    drv = {}
+    for x in m["cells"].values():
+        d = x["port_directions"]
+        seq = "ff" in x["type"] or x["type"].startswith("$mem")
+        ins = [b for p, bits in x["connections"].items() if d.get(p) == "input" for b in bits
+               if isinstance(b, int)]
+        for p, bits in x["connections"].items():
+            if d.get(p) == "output":
+                for b in bits:
+                    if isinstance(b, int):
+                        drv[b] = [] if seq else ins
+
+    def cone(port):
+        seen, st = set(), [b for b in m["ports"][port]["bits"] if isinstance(b, int)]
+        while st:
+            b = st.pop()
+            if b not in seen:
+                seen.add(b)
+                st.extend(drv.get(b, []))
+        return seen
+    inputs = set(b for p in ("insn", "drd", "run") for b in m["ports"][p]["bits"] if isinstance(b, int))
+    c2 = {p: bool(cone(p) & inputs) for p in ("iaddr", "daddr", "dre", "dwe", "dwa", "dwd")}
+    pos = {p: bool(cone(p) & inputs) for p in ("rvfi_rd_wdata", "rvfi_mem_rdata")}
+    ok = not any(c2.values()) and all(pos.values())
+    print(f"C2 outputs independent of same-clock inputs: {'PASS' if ok else 'FAIL'}  "
+          f"(C2 outputs with a path: {[p for p, v in c2.items() if v] or 'none'}; "
+          f"control, drd passes to: {[p for p, v in pos.items() if v]})")
+    return ok
 
 
 def main():
@@ -98,12 +174,14 @@ def main():
     a = ap.parse_args()
     if a.leaks:
         # a leak must give a real counterexample: bounded check past the start-up hold
-        jobs = [(LEAKS[l][0], l, "bmc", "FAIL") for l in sorted(LEAKS)]
+        jobs = [(t, l, "bmc", "FAIL") for l in sorted(LEAKS) for t in LEAKS[l][0].split()]
     elif a.thm:
         jobs = [(a.thm, a.leak, a.mode, None)]
     else:
         jobs = [(t, None, m, "PASS") for t in sorted(THEOREMS) for m in ("prove", "cover")]
     bad = 0
+    if not a.leaks and not a.thm:
+        bad += not structure()
     for thm, leak, mode, want in jobs:
         status, secs, why, work = run(thm, leak, a.startup, mode)
         ok = want is None or status == want
