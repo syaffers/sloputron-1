@@ -7,3 +7,4 @@ build/
 *.bin
 *.json.tmp
 __pycache__/
+formal/*/
