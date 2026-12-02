@@ -43,8 +43,8 @@ more Phase 4 tuning ([plan](docs/phase4/plan.md)).
   127.5–150 MHz on the board, 1.35–1.62× nextpnr's figure. nextpnr ranks them only weakly
   ([findings](docs/research/t5_timing.md)).
 - T7, a search that designs the ISA: no instruction set in its space makes the kernels
-  faster, but it found a sort loop 11.3% shorter on ISA 1.0
-  ([first results](docs/research/t7_isa_search.md)).
+  faster, but it found a sort loop 11.3% shorter on ISA 1.0. Not adopted: the scored
+  kernels stay fixed so scores stay comparable ([first results](docs/research/t7_isa_search.md)).
 
 ## Quick start (Debian or macOS)
 ```

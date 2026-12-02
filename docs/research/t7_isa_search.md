@@ -9,8 +9,8 @@ ISA 1.0 stays the scored ISA.
   loops are already as short as the space allows.
 - On the way, the loop-level search found that **the scored sort kernel is not optimal.**
   Rotated so that one branch does two jobs, it runs 11.3% fewer instructions on ISA 1.0 as
-  it is. That is worth about +3% on the score (estimate) with no hardware change. Whether
-  to adopt it is an owner decision.
+  it is. That is worth about +3% on the score (estimate) with no hardware change. **Not
+  adopted** (owner, 2026-12-02): see Open.
 
 ## What the kernels run
 Instructions executed by thread 0 (`bench/kernels.py`, ISA 1.0, the reference
@@ -72,9 +72,12 @@ search's real find is a better kernel, not a better instruction.
 - To be measured with `bench/score.py` (RTL simulation) if the kernel is adopted.
 
 ## Open
-- **Adopt the rotated sort as the scored kernel?** It is a programming change: rolled, 33
-  words instead of 32, and it runs on ISA 1.0. It moves the score, so earlier figures would
-  need re-running for comparison. **Owner decision.**
+- **Adopt the rotated sort as the scored kernel? No** (owner, 2026-12-02). The score is
+  there to compare hardware. A kernel change would lift every design by the same factor,
+  tell us nothing new about the CPU, and need every earlier figure re-run to stay
+  comparable. The scored kernel stays as it is; the rotated loop is kept in
+  `bench/t7/sort_loops.py` as a finding. Revisit only if a future ISA comparison needs the
+  best kernel for each candidate.
 - **The cell side of the search** (D-011 method steps 1 and 3: table-driven decode, then
   toolchain measurement). With no cycle gain available, it can only find small decode
   savings. Proposed: do not build it unless the owner wants the D-011 method shown end to
