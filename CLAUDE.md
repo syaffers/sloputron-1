@@ -183,9 +183,13 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).
   - T5 first analysis: in 14 of 34 board builds, nextpnr's figure comes from the UART
     receiver's counter, not the CPU. Passes and failures overlap at 1.41–1.63× the figure.
-  - T1: theorem stated (`t1_theorem.md`); Theorem 3 in the owner's strong form, where the
-    other threads start from any state. **Theorem 1 (fixed schedule) is proven** by
-    k-induction, and leaks L4 and L7 are caught. Next: Theorem 2, then 3.
+  - T1 (`t1_theorem.md`, `make formal`): **Theorems 1–3 are proven** on the RTL by
+    k-induction:
+    - the fixed schedule;
+    - no instruction lost or repeated;
+    - non-interference for every thread, with the other threads starting from any state.
+
+    All 8 planted leaks are caught. Open: the per-format cover.
 
 Shortlist (D-001), a 2×2 of thread organisation × operand model. D-005 narrowed it to F1
 and F5 (F5 runs F1's ISA on a single thread, D-003). **D-006 chose F1 with 4 threads.**

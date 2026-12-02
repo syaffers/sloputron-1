@@ -1,7 +1,9 @@
 # T1 — The timing-isolation theorem
 
-**Status (2026-12-01):** statement reviewed by the owner. Theorem 1 is proven (section 7).
-Theorems 2 and 3 are not proven yet. Decision: D-010. Rules from D-010:
+**Status (2026-12-01):** statement reviewed by the owner. **Theorems 1, 2 and 3 are proven**
+on the RTL by k-induction, for every thread, and all 8 planted leaks are caught (section
+7). The corollaries in section 5 are hand proofs. One cover check from section 6 is still
+open: each instruction format. Decision: D-010. Rules from D-010:
 - the theorem is fixed before any proof runs;
 - the proofs are unbounded (k-induction);
 - planted leaks must make them fail;
@@ -58,7 +60,9 @@ clock, with nothing able to stop it. So at clock t the four stages hold these th
 | S2 | ALU, next PC, the data address goes out | (t − 2) mod 4 | t ≡ j + 2 |
 | S3 | it finishes; loaded data arrives on `drd`; register write | (t − 3) mod 4 | t ≡ j + 3 |
 
-(All congruences are mod 4.) This table is a claim about the RTL. Theorem 1 below proves it.
+(All congruences are mod 4.) This table is a claim about the RTL, and it holds from t = 3
+on. Theorem 1 below proves it. During clocks 0–2 the pipeline still holds its power-up
+contents. Their thread tags are 0, not the table's (section 7, change 4).
 The later theorems use it to say "the clocks that belong to thread j" without naming any
 internal signal.
 
@@ -125,9 +129,9 @@ For every T ∈ ℕ, if the following hold for all t < T:
 
 then:
 
-- (C1) for all t < T with t ≡ j + 3: R^A_t = R^B_t, every field of the record;
-- (C2) for all t ≤ T: iaddr^A_t = iaddr^B_t whenever t ≡ j; and daddr, dre, dwe, dwa and
-  dwd are equal in A and B whenever t ≡ j + 2.
+- (C1) for all 3 ≤ t < T with t ≡ j + 3: R^A_t = R^B_t, every field of the record;
+- (C2) for all t ≤ T: iaddr^A_t = iaddr^B_t whenever t ≡ j; and for all 3 ≤ t ≤ T: daddr,
+  dre, dwe, dwa and dwd are equal in A and B whenever t ≡ j + 2.
 
 C1 stops one clock earlier than C2 because the record at clock t passes that clock's input
 `drd_t` straight through (mem_rdata, and rd_wdata for a load). The memory-port outputs in C2
@@ -214,7 +218,8 @@ weak:
 | L4 | a data-dependent stall: `th` waits one clock after any load from I/O | Theorems 1 and 3 |
 | L7 | data-dependent retirement: an instruction is dropped (g0 cleared) when a load is in S2 | Theorem 1(b) |
 | L5 | a forwarding "optimisation": S1 takes a register value from S3's write when the register numbers match, ignoring the thread | Theorem 3 |
-| L6 | the next PC skips one instruction when another thread stores to RAM | Theorem 2 |
+| L6 | the next PC skips one instruction when another thread stored on the clock before | Theorem 2 |
+| L8 | the PC memory is written during the start-up hold (the write is not gated by g2) | Theorem 2(b) |
 
 **Cover checks** (each must be *reachable*, or the proof is vacuous):
 - thread j retires each instruction format at least once: ALU immediate, ALU register,
@@ -237,15 +242,38 @@ slang front end, SymbiYosys, the yices SMT solver. linux-aarch64.
 - the core is `rtl/core/f1_core.sv`, unmodified;
 - `SB_LUT4` and `SB_CARRY` are copied verbatim from Yosys's `cells_sim.v` by
   `formal/gen_prims.py` (A2);
-- the script deletes every BRAM initial value, so all BRAM words start free.
+- the script deletes every BRAM initial value, so all BRAM words start free;
+- each proof is a k-induction of depth 8, run with STARTUP = 16 and again with 1024, the
+  board's value. Both pass, at about the same time.
 
-| theorem | check | result | time |
+**Proofs and covers:**
+
+| theorem | what | result | time (STARTUP 16 / 1024) |
 |---|---|---|---|
-| 1 | k-induction proof, STARTUP = 16 | **proven** | 1.4 s |
-| 1 | k-induction proof, STARTUP = 1024 (the board's value) | **proven** | 1.4 s |
-| 1 | covers: retirement starts (clock 20), and with A and B seeing different instructions and data | reached | 2.4 s |
-| 1 | leak L4, bounded check from t = 0 to clock 28 | **caught:** `T1a_thread_b` fails at clock 23 | 16 s |
-| 1 | leak L7, the same | **caught:** `T1b_same_valid` fails at clock 23 | 2 s |
+| 1 | fixed schedule | **proven** | 1.4 / 1.4 s |
+| 2 | no instruction lost or repeated | **proven** | 3.4 / 3.3 s |
+| 3, j = 0 | non-interference | **proven** | 14.2 / 16.5 s |
+| 3, j = 1 | non-interference | **proven** | 14.2 / 15.5 s |
+| 3, j = 2 | non-interference | **proven** | 18.7 / 20.5 s |
+| 3, j = 3 | non-interference | **proven** | 18.7 / 14.2 s |
+| 1 | covers: retirement starts; A and B see different inputs | reached at clock 20 | 2.3 s |
+| 2 | covers: a thread's first instruction; a jump; a taken skip | reached at clocks 20, 24, 24 | 19 s |
+| 3, each j | covers: thread j retires while another thread's PC word *and* another thread's register differ between A and B | reached at clocks 20–23 | 73–98 s |
+| 3 | C2 outputs (iaddr, daddr, dre, dwe, dwa, dwd) have no combinational path from insn, drd or run; control: the check does find drd's path to rd_wdata and mem_rdata | **pass** | — |
+
+**Planted leaks:** a bounded check from t = 0 to clock 28, with the helper invariants off:
+
+| leak | theorem | result |
+|---|---|---|
+| L1 shared skip flag (step 2c done wrongly) | 3 (j = 0) | **caught:** `C1_record` fails at clock 23 |
+| L2 one shared carry flip-flop | 3 | **caught:** `C1_record`, clock 23 |
+| L3 thread 1's r15 writes alias thread 0's | 3 | **caught:** `C2_data`, clock 22 |
+| L4 data-dependent stall | 1 | **caught:** `T1a_thread_b`, clock 23 |
+| L4 the same | 3 | **caught:** `C2_data`, clock 22 |
+| L5 forwarding that ignores the thread | 3 | **caught:** `C2_data`, clock 22 |
+| L6 another thread's store bumps the next PC | 2 | **caught:** `T2a_next`, clock 25 |
+| L7 an instruction dropped on a load | 1 | **caught:** `T1b_same_valid`, clock 23 |
+| L8 PC written during the hold | 2 | **caught:** `T2b_first`, clock 20 |
 
 **Theorem 1 is proven in a stronger form than stated.** Two copies of the core share only
 the clock and `run`. Everything else is free in each copy: every instruction, every loaded
@@ -255,10 +283,35 @@ assertions:
 - valid is equal in the two copies at every clock, which is "depends only on `run`";
 - valid never falls back to 0.
 
+**Theorem 2 is also stronger than stated.** Only the PC memory starts at its configured
+value. That is all of A3 that part (b) needs, and it is the one `assume` in the proof. The
+register files and every input are free.
+
+**Theorem 3: how the start state is set up, and checked.**
+- The proof script deletes every BRAM initial value. Then:
+  - thread j's 33 own words (pcm[j], 16 in rfa, 16 in rfb) are *assumed* equal in A and B
+    at t = 0;
+  - all the other words are free in each copy.
+- Flip-flops without an `initial` value get the iCE40's configured 0 (`setundef -zero
+  -init`). A script reads back the final model to check this:
+  - all 559 flip-flop bits have a start value;
+  - all six memories (three per copy) have none, so they start free.
+- The same step would also replace any "don't care" constants in the logic. The core has
+  none: the only undefined bits are the memories' unused read-clock fields.
+- The covers show that the two copies really do differ. At the clock where thread j
+  retires, another thread's PC word and another thread's register both differ between A
+  and B.
+
 **Helper invariants.** k-induction needs some facts that hold at every clock to close the
-proof, for example "the thread counter equals t mod 4" and "the hold flags are the same in
-both copies". These *helper invariants* are asserted and proven as well, so they add nothing
-unproven.
+proof. These *helper invariants* are asserted and proven as well, so they add nothing
+unproven:
+- **Theorem 1:** the thread counter equals t mod 4; the hold flags are the same in both
+  copies.
+- **Theorem 2:** the hold flags only turn on in order; a thread's PC word is still 0 until
+  it is first written.
+- **Theorem 3:** thread j's 33 own words stay equal in A and B; the thread counter and the
+  hold flags are as in Theorem 1. Nothing more was needed: the pipeline registers hold a
+  thread for at most 4 clocks, and the induction depth of 8 covers that.
 
 **Leaks.**
 - A leak must give a real counterexample: a trace from t = 0, not just a failed induction
@@ -278,7 +331,26 @@ so every change is recorded):
    clock t passes through drd_t.
 2. The owner strengthened Theorem 3 (P0): the other threads start from arbitrary,
    different states. A3 changed to match. This was also done before any proof of Theorem 3.
-3. Leak L7 was added, so that Theorem 1(b) has a leak of its own.
+3. Leak L7 was added, so that Theorem 1(b) has a leak of its own. L8 was added for
+   Theorem 2(b).
+4. **Found by the proof.** C1 and C2's data-port part now hold from t ≥ 3. The first
+   full run failed for thread 3 at clock 1:
+   - the pipeline's later stages power up with thread tag 0, but the stage table assigns
+     clock 1's S2 slot to thread 3;
+   - that leftover slot read thread 0's registers and put the result on the data-address
+     port, which differs between A and B;
+   - nothing was read or written, and no register changed, because the start-up hold was
+     on (g2 = 0). So no thread could observe it. It is a gap in the statement, not a leak.
+   - Theorem 1 already claims the schedule only from t = 3, so the two now agree.
+5. C2's instruction-address part still holds from t = 0, and is proven so. Corollary 3.1
+   needs it at clocks 0–2, before the shift in change 4 begins.
+
+**Open:**
+- **The per-format cover from section 6 is not done yet.** It should show that thread j
+  retires each instruction format at least once, in both copies. The covers so far show
+  retirement and differing state, not every format. Theorem 2's covers do include a jump
+  and a taken skip.
+- **Theorem 3's leaks were run for j = 0 only.** L3 is specific to thread 0.
 
 **Owner decisions, 2026-12-01:** the strong form of Theorem 3; SymbiYosys only, with no Lean
 for now. The corollaries stay as hand proofs.

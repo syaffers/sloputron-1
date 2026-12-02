@@ -34,7 +34,7 @@ Five things about where we stand, before the threads:
 
 ### T1 — Timing isolation, proven (security, guaranteed bounds)
 **Taken up (D-010):** the theorem first, then a k-induction proof, planted leaks and vacuity
-checks. Theorem statement: `t1_theorem.md`.
+checks. Theorem statement and results: `t1_theorem.md`. Theorems 1–3 are proven (2026-12-01).
 
 **Question.** Can we *prove* on the RTL that no thread can learn anything about another
 thread's data from timing? And that each instruction takes exactly N clocks?
@@ -190,5 +190,7 @@ in the PC memory, and add it at the next fetch.
 - This is *not* branch prediction or speculation. Nothing runs and gets undone. The flag is
   per-thread state, like the carry flag, and other threads cannot see it.
 - The owner prefers to explore before taking it.
-- T1 is the tool that would answer the security question with a proof.
+- T1 is the tool that would answer the security question with a proof. It now exists. Leak
+  L1 is the *shared*-flag version of this idea, and Theorem 3 catches it. The per-thread
+  version would have to pass `make formal` unchanged.
 - Estimated 20–25 cells and a shorter critical path; not built.
