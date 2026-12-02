@@ -1,9 +1,10 @@
 # T1 — The timing-isolation theorem
 
-**Status (2026-12-01):** statement reviewed by the owner. **Theorems 1, 2 and 3 are proven**
-on the RTL by k-induction, for every thread, and all 8 planted leaks are caught (section
-7). The corollaries in section 5 are hand proofs. One cover check from section 6 is still
-open: each instruction format. Decision: D-010. Rules from D-010:
+**Status (2026-12-02): done.** Statement reviewed by the owner. **Theorems 1, 2 and 3 are
+proven** on the RTL by k-induction, for every thread. All 8 planted leaks are caught, and
+Theorem 3's leaks are caught for every thread. Every cover check in section 6 is reached,
+including each instruction class for each thread (section 7). The corollaries in section 5
+are hand proofs. Decision: D-010. Rules from D-010:
 - the theorem is fixed before any proof runs;
 - the proofs are unbounded (k-induction);
 - planted leaks must make them fail;
@@ -214,7 +215,7 @@ weak:
 |---|---|---|
 | L1 | the parked PC+2 skip flag, done wrongly: one flag shared by all threads, not one per thread | Theorem 3 |
 | L2 | the carry flag in one flip-flop instead of beside each PC in `pcm` | Theorem 3 |
-| L3 | register-file aliasing: thread 1's writes to r15 land in thread 0's r15 | Theorem 3 |
+| L3 | register-file aliasing: thread j+1's writes to r15 land in thread j's r15 (j is the thread Theorem 3 watches) | Theorem 3 |
 | L4 | a data-dependent stall: `th` waits one clock after any load from I/O | Theorems 1 and 3 |
 | L7 | data-dependent retirement: an instruction is dropped (g0 cleared) when a load is in S2 | Theorem 1(b) |
 | L5 | a forwarding "optimisation": S1 takes a register value from S3's write when the register numbers match, ignoring the thread | Theorem 3 |
@@ -258,19 +259,21 @@ slang front end, SymbiYosys, the yices SMT solver. linux-aarch64.
 | 3, j = 3 | non-interference | **proven** | 18.7 / 14.2 s |
 | 1 | covers: retirement starts; A and B see different inputs | reached at clock 20 | 2.3 s |
 | 2 | covers: a thread's first instruction; a jump; a taken skip | reached at clocks 20, 24, 24 | 19 s |
-| 3, each j | covers: thread j retires while another thread's PC word *and* another thread's register differ between A and B | reached at clocks 20–23 | 73–98 s |
+| 3, each j | covers: thread j retires while another thread's PC word *and* another thread's register differ between A and B | reached at clocks 20–23 | |
+| 3, each j | covers, one per instruction class, each *also* with the other threads' state differing as above: ALU immediate, ALU register, load, store, ldhi, skip taken, skip not taken, jal, jmp, bcs, bcc | **all 11 reached** for every j, at clocks 20–23 | 281–347 s per j (with the two above) |
 | 3 | C2 outputs (iaddr, daddr, dre, dwe, dwa, dwd) have no combinational path from insn, drd or run; control: the check does find drd's path to rd_wdata and mem_rdata | **pass** | — |
 
-**Planted leaks:** a bounded check from t = 0 to clock 28, with the helper invariants off:
+**Planted leaks:** a bounded check from t = 0 to clock 28, with the helper invariants off.
+Theorem 3's leaks are run against each of the four threads (24 runs in all, 76–187 s each):
 
 | leak | theorem | result |
 |---|---|---|
-| L1 shared skip flag (step 2c done wrongly) | 3 (j = 0) | **caught:** `C1_record` fails at clock 23 |
-| L2 one shared carry flip-flop | 3 | **caught:** `C1_record`, clock 23 |
-| L3 thread 1's r15 writes alias thread 0's | 3 | **caught:** `C2_data`, clock 22 |
+| L1 shared skip flag (step 2c done wrongly) | 3, j = 0 / 1 / 2 / 3 | **caught** for every j: `C1_record` fails at clock 23 / 24 / 25 / 26 |
+| L2 one shared carry flip-flop | 3, every j | **caught:** `C1_record`, clocks 23–26 |
+| L3 thread j+1's r15 writes alias thread j's | 3, every j | **caught:** `C2_data`, clocks 22–25 |
 | L4 data-dependent stall | 1 | **caught:** `T1a_thread_b`, clock 23 |
-| L4 the same | 3 | **caught:** `C2_data`, clock 22 |
-| L5 forwarding that ignores the thread | 3 | **caught:** `C2_data`, clock 22 |
+| L4 the same | 3, every j | **caught:** `C2_data` (j = 0) or `C2_iaddr` (j = 1–3), clocks 21–23 |
+| L5 forwarding that ignores the thread | 3, every j | **caught:** `C2_data`, clocks 21–24 |
 | L6 another thread's store bumps the next PC | 2 | **caught:** `T2a_next`, clock 25 |
 | L7 an instruction dropped on a load | 1 | **caught:** `T1b_same_valid`, clock 23 |
 | L8 PC written during the hold | 2 | **caught:** `T2b_first`, clock 20 |
@@ -345,12 +348,21 @@ so every change is recorded):
 5. C2's instruction-address part still holds from t = 0, and is proven so. Corollary 3.1
    needs it at clocks 0–2, before the shift in change 4 begins.
 
-**Open:**
-- **The per-format cover from section 6 is not done yet.** It should show that thread j
-  retires each instruction format at least once, in both copies. The covers so far show
-  retirement and differing state, not every format. Theorem 2's covers do include a jump
-  and a taken skip.
-- **Theorem 3's leaks were run for j = 0 only.** L3 is specific to thread 0.
+6. **Closing the open items (2026-12-02).**
+   - The per-class covers were added. Each one asks for thread j to retire an instruction
+     of that class at a clock where another thread's PC word and register differ between
+     A and B. Since C1 makes A's record equal to B's there, each class is retired in both
+     copies. All 11 are reached for every j.
+   - L3 as first built could only hurt thread 0. It now aims at the thread the theorem
+     watches: thread j+1's writes to r15 land in thread j's r15. Run against thread 1, the
+     old L3 would not be a leak *into* thread 1 at all: thread 1 would only lose its own
+     writes, which depends on nothing but thread 1. The other leaks are symmetric in the
+     threads and are unchanged.
+   - Every Theorem 3 leak is now run against all four threads. All 20 of those runs fail,
+     as they must.
+
+**Open:** none. Lean and the post-synthesis netlist check (section 6) remain optional
+follow-ups, not part of T1 as accepted in D-010.
 
 **Owner decisions, 2026-12-01:** the strong form of Theorem 3; SymbiYosys only, with no Lean
 for now. The corollaries stay as hand proofs.

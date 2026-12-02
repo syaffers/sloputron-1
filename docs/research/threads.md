@@ -34,7 +34,9 @@ Five things about where we stand, before the threads:
 
 ### T1 — Timing isolation, proven (security, guaranteed bounds)
 **Taken up (D-010):** the theorem first, then a k-induction proof, planted leaks and vacuity
-checks. Theorem statement and results: `t1_theorem.md`. Theorems 1–3 are proven (2026-12-01).
+checks. Theorem statement and results: `t1_theorem.md`. **Done (2026-12-02):** Theorems 1–3
+are proven for every thread; every planted leak is caught for every thread; every cover,
+including each instruction class, is reached.
 
 **Question.** Can we *prove* on the RTL that no thread can learn anything about another
 thread's data from timing? And that each instruction takes exactly N clocks?

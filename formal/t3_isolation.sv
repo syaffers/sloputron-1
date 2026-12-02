@@ -35,6 +35,10 @@ module t3_isolation #(
         if (age != 2'd3) age <= age + 1'b1;
     end
     wire filled = age == 2'd3;
+    // thread J retires; another thread's PC word and one of its registers differ in A and B
+    wire ret = tm == JJ + 2'd3 && a_valid;
+    wire differ = a.pcm[(J + 1) % 4] != b.pcm[(J + 1) % 4]
+                  && a.rfa[((J + 2) % 4) * 16 + 3] != b.rfa[((J + 2) % 4) * 16 + 3];
 
     // P0, and the helper that thread J's words stay equal (proven, not assumed, after t = 0)
     for (genvar r = 0; r < 16; r++) begin : g_rf
@@ -76,8 +80,26 @@ module t3_isolation #(
         H_pcm:   assert (a.pcm[J] == b.pcm[J]);
 `endif
         // cover (vacuity): thread J retires while the other threads' state differs
-        C_valid:  cover (tm == JJ + 2'd3 && a_valid);
-        C_differ: cover (tm == JJ + 2'd3 && a_valid && a.pcm[(J + 1) % 4] != b.pcm[(J + 1) % 4]
-                         && a.rfa[((J + 2) % 4) * 16 + 3] != b.rfa[((J + 2) % 4) * 16 + 3]);
+        C_valid:  cover (ret);
+        C_differ: cover (ret && differ);
+    end
+
+    // cover (vacuity), one per instruction class (t1_theorem.md section 6): thread J retires
+    // an instruction of that class while another thread's PC word and register differ
+    // between A and B. A's record equals B's here (C1), so the class is retired in both.
+    wire [3:0] op = a_insn_r[15:12];
+    wire [10:0] pc1 = a_pc + 11'd1, pc2 = a_pc + 11'd2;
+    always_comb if (ret && differ) begin
+        F_alu_imm:   cover (!op[3]);
+        F_alu_reg:   cover (op == 4'b1000);
+        F_load:      cover (op == 4'b1001);
+        F_store:     cover (op == 4'b1010);
+        F_ldhi:      cover (op == 4'b1011);
+        F_skip_take: cover (op == 4'b1100 && a_pc_next == pc2);
+        F_skip_not:  cover (op == 4'b1100 && a_pc_next == pc1);
+        F_jal:       cover (op == 4'b1101);
+        F_jmp:       cover (op[3:1] == 3'b111 && a_insn_r[12:11] == 2'd0);
+        F_bcs:       cover (op[3:1] == 3'b111 && a_insn_r[12:11] == 2'd1);
+        F_bcc:       cover (op[3:1] == 3'b111 && a_insn_r[12:11] == 2'd2);
     end
 endmodule
