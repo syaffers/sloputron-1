@@ -96,10 +96,10 @@ def query(port, timeout):
     return t, (line if LINE.match(line or b"") else (line or None))
 
 
-def test(dev, secs, per, mhz):
+def test(dev, secs, per, mhz, baud=115200):
     import serial
     res = dict(lines=0, bad=0, fails=0, rises=True, mhz_meas={})
-    with serial.Serial(dev, 115200, timeout=1.0) as s:
+    with serial.Serial(dev, baud, timeout=1.0) as s:
         time.sleep(0.5)                                   # start-up line "S"
         samples = []
         t_end = time.monotonic() + secs
@@ -184,7 +184,8 @@ def main():
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--_test":      # the UART part, run under sg
         port, secs, f, per = sys.argv[2], float(sys.argv[3]), float(sys.argv[4]), json.loads(sys.argv[5])
-        r = test(port, secs, {int(k): v for k, v in per.items()}, f)
+        baud = int(sys.argv[6]) if len(sys.argv) > 6 else 115200
+        r = test(port, secs, {int(k): v for k, v in per.items()}, f, baud)
         print(json.dumps(r))
     else:
         main()
