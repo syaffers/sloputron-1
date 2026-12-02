@@ -190,6 +190,11 @@ A superoptimiser for short sequences may be needed.
 
 **New if.** The toolchain sits in the loop, giving measured cells, not modelled ones.
 
+**Taken up (D-011, 2026-12-02).** First search: the existing ALU only. The Phase 4 ALU
+computes 14 operations from its control lines, and the ISA uses 8, so candidates differ
+only in decode. The kernels are lowered automatically per candidate. Research only:
+adopting a winner is a separate decision.
+
 ## Parked
 
 **Step 2c, PC+2 as a skip flag.** The idea: store "skip next" as a per-thread bit beside C
