@@ -28,17 +28,26 @@ Phase 4 (in progress) took the core from 374 cells and a score of 46,175
   a self-checking stress test correctly up to 132 MHz.
 - **Verification:** a C instruction-set simulator checks every instruction the RTL
   finishes, in lockstep, on test programs and random ones.
+- **Proven timing isolation** ([T1](docs/research/t1_theorem.md)): on the RTL, by
+  k-induction, every thread finishes one instruction every 4 clocks, and nothing one thread
+  does can change what another thread sees or when. Eight planted leaks are all caught.
 - **For scale,** the smallest existing cores measured the same way are SERV (336 cells,
   but about 36 clocks per instruction) and Leros (343 cells, 84 MHz)
   ([baselines](docs/phase0/baselines.md)).
 
-**Now:** Phase 4, making the core smaller and its clock faster with the ISA unchanged
-([plan](docs/phase4/plan.md)).
+**Now:** research threads ([list](docs/research/threads.md)), a breadth-first look before
+more Phase 4 tuning ([plan](docs/phase4/plan.md)).
+- T1, timing isolation: done.
+- T5, does nextpnr's clock predict the chip: under way. In 14 of 34 board builds the
+  reported clock was the UART receiver's, not the CPU's
+  ([findings](docs/research/t5_timing.md)).
+- T7, a search that designs the ISA: next.
 
 ## Quick start (Debian or macOS)
 ```
 scripts/setup_debian.sh        # or scripts/setup_macos.sh; installs the pinned toolchain
 make sim lint                  # all simulations, the ISS and the lockstep check
+make formal                    # the T1 proofs (SymbiYosys)
 make prog D=sloputron          # build and flash the CPU (board on this machine)
 make uart-test                 # echo test through the board's UART
 make help                      # everything else
@@ -54,4 +63,5 @@ make help                      # everything else
 | Phase 2: primitive costs, datapath skeletons | [`docs/phase2/`](docs/phase2/) |
 | Phase 3: benchmarks, the chosen CPU, the board, verification | [`docs/phase3/summary.md`](docs/phase3/summary.md) |
 | Phase 4: optimise cells and clock | [`docs/phase4/plan.md`](docs/phase4/plan.md) |
+| Research threads (T1–T7) | [`docs/research/threads.md`](docs/research/threads.md) |
 | Measurement and CI rules | [`docs/process.md`](docs/process.md) |

@@ -40,6 +40,8 @@ entirely in an iCE40HX1K-TQ144.
 - Prefer removing hardware to adding it: what a thread or a BRAM table can do should not be
   logic.
 - Every architectural choice gets a short decision record in `docs/decisions/`.
+- Every pull request updates `README.md` with what it found or changed: a line or two,
+  linking to the doc that has the detail. Keep the README short.
 - (Phase 1 onward) Every commit appends a row to `results.csv`: commit, cells, BRAMs, Fmax
   median/worst, benchmark cycles, code size. CI fails if the design exceeds the cell budget
   or regresses without a note.
