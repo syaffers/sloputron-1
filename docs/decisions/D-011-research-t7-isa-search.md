@@ -71,6 +71,34 @@ on a cost model, and it finds an ISA that beats the hand design on the D-002 sco
    superoptimiser. It is written in Python, inside `isa/` and `bench/`, with no new tools.
    The finalists' kernels are checked by hand.
 
+**Amended by the owner the same day (decision 1).** A count of the instructions the four
+kernels actually execute (ISA 1.0, thread 0) showed a problem with decision 1:
+
+| kernel | instructions | most-run classes |
+|---|---:|---|
+| crc16 | 10,723 | add-imm 2,561, jump/branch 2,304, shl 2,056, skip 2,048, xor 1,232 |
+| sort | 7,604 | jump/branch 2,750, compare 1,895, add-imm 984, load 981, store 919 |
+| mul16 | 7,368 | rcr 2,048, add-imm 1,217, jump/branch 1,088, shr 1,024, skip 1,024, add 569 |
+| memcpy | 1,552 | add-imm 769, store 257, load 256, jump 256 |
+
+- The kernels never run `and` or `or`.
+- None of the six extra operations shortens any of their loops.
+- So a search over the ALU alone cannot reduce cycles. Its only lever would be dropping
+  operations the kernels do not use, for perhaps 0–3 decode cells: under 1%, below the
+  clock's placement noise, and over-fitted to four kernels.
+- Control flow (jumps, branches, skips) is the most-run class in crc16 and sort.
+
+Decision 1 now reads:
+1. **The existing ALU plus the conditions.** The search covers:
+   - the operation sets of the two ALU formats, from the 14 operations;
+   - the skip conditions: which 8 predicates on rd and C the condition unit tests;
+   - the branch conditions, including the jump format's reserved code 3;
+   - the load/store offset width.
+
+   Only small new logic is allowed: decode and the condition unit. **Guard against
+   over-fitting:** a candidate may drop an operation or condition of ISA 1.0 only if it
+   stays expressible in at most 2 instructions. The superoptimiser checks this.
+
 ## Consequences
 - The table-driven decode is an `rtl/` change, so it needs `make report` rows and must not
   change the core's cells or clock.
