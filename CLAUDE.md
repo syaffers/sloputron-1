@@ -79,7 +79,7 @@ docs/phase0/              baselines.md, bibliography.md, tricks.md, shortlist.md
 docs/phase1/bringup.md    board bring-up steps and checklist
 docs/phase2/              Phase 2 experiments (j1a_bram.md, primitives.md, skeletons.md)
 docs/phase3/              Phase 3: summary.md (outcome, lessons), benchmarks.md (D-002 kernels, ISA 1.0 study), board.md (the CPU on the iCEstick, PLL sweep), board_sweep.csv, verification.md (C ISS, lockstep)
-docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2b, board sweep), board_sweep.csv
+docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2c, board sweeps), board_sweep.csv, step2c_limits.csv
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
@@ -180,8 +180,13 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
        **301 LC, 101.8 / 97.4 MHz, score 61,215**; board 401 LC, 97.7 / 94.6 MHz. On the
        board (2026-11-27): echo passes; the PLL sweep passes up to 132 MHz on 3 builds
        (126 in Phase 3), fails at 138 (`docs/phase4/board_sweep.csv`).
-     - Critical path now: register read → skip test (zero detect) → next PC → `pcm` write.
-     - Next: PC+2, start-up hold.
+     - 2c done (D-012, 2026-12-02): a taken skip writes PC+1 with a per-thread skip flag K
+       beside C in `pcm`; the next fetch adds K. PC+2 and its registers go:
+       **276 LC, 105.8 / 101.9 MHz, score 69,356**; board 375 LC. T1's proofs pass
+       unchanged and leak L1 (K shared) is caught. Board, T5's method: limit median over 16
+       placements 138 → 147 MHz (`docs/phase4/step2c_limits.csv`).
+     - Critical paths now spread over the skip test into K, the ALU output and the harness.
+     - Next: start-up hold.
   3. Shorten the critical path (register read → adder → C → `pcm` write): keep C in 4
      flip-flops written a stage later; then the skip path; 8 threads only if needed.
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).

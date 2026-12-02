@@ -1,19 +1,25 @@
 // sloputron-1 CPU core (D-006): F1, a barrel processor running the sloputron-1 ISA
 // (docs/isa/isa.md; decode constants from isa_pkg, generated from isa/isa.toml).
 //
-// N threads take turns one clock each. Each thread's PC and carry flag and its 16
-// registers live in BRAM. Nothing per thread is kept in flip-flops.
-//   pcm  N x 12      {C, PC} per thread, read one cycle ahead (1 BRAM)
+// N threads take turns one clock each. Each thread's PC, skip flag and carry flag and its
+// 16 registers live in BRAM. Nothing per thread is kept in flip-flops.
+//   pcm  N x 13      {K, C, PC} per thread, read one cycle ahead (1 BRAM)
 //   rfa  N*16 x 16   register file, read port for rd (1 BRAM)
 //   rfb  N*16 x 16   the same registers again, read port for rs (1 BRAM, writes duplicated)
-// At configuration every thread starts at PC 0 with C = 0, and r15 = its thread number.
+// At configuration every thread starts at PC 0 with K = C = 0, and r15 = its thread number.
+//
+// Skip flag K (Phase 4 step 2c, D-012): a skip that is taken does not choose PC+2 in S2.
+// It writes PC+1 with K = 1, and the thread's next fetch adds K: it runs from PC+1+1.
+// The skip test then feeds one BRAM data bit instead of the next-PC choice. K is per
+// thread, beside C, so no thread can see another's (T1, Theorem 3; formal/run.py leak L1
+// is the shared version).
 //
 // Pipeline, thread t (one stage per clock; the 4 threads occupy the 4 stages):
-//   S0  {C, PC} arrives from pcm -> program ROM read; PC+1 and PC+2 computed
+//   S0  {K, C, PC} arrives from pcm -> program ROM read at PC+K; PC+K+1 computed
 //   S1  instruction arrives -> register reads, decode; bcc/bcs resolved (C came with the PC)
 //       (rfb reads rd instead of rs for shl, which the ALU does as rd + rd)
 //   S2  operands arrive -> ALU, carry flag, skip condition, data access at rs + k; the
-//       next {C, PC} is written back to pcm
+//       next {K, C, PC} is written back to pcm
 //   S3  register write (ALU result, or the loaded word)
 // The PC is written at the end of S2 and read for the thread's next turn N-1 cycles after
 // S0, so N >= 4. A thread's next instruction starts after its previous one has finished:
@@ -68,7 +74,7 @@ module f1_core
     output wire  [15:0]   rvfi_mem_rdata,
     output wire  [15:0]   rvfi_mem_wdata
 );
-    (* ram_style = "block", no_rw_check *) logic [11:0] pcm [N];      // {C, PC}
+    (* ram_style = "block", no_rw_check *) logic [12:0] pcm [N];      // {K, C, PC}
     (* ram_style = "block", no_rw_check *) logic [15:0] rfa [N * 16];
     (* ram_style = "block", no_rw_check *) logic [15:0] rfb [N * 16];
     initial for (int k = 0; k < N; k++) begin
@@ -92,21 +98,21 @@ module f1_core
 
     logic [TB-1:0] th = '0;
     wire  [TB-1:0] thn = th + 1'b1;
-    logic [11:0]   q;                               // pcm[th] (BRAM output register)
+    logic [12:0]   q;                               // pcm[th] (BRAM output register)
 
     // ---- S0 ---------------------------------------------------------------------------
     logic [TB-1:0] th1;
-    logic [10:0]   pc1, pc2;                        // PC+1, PC+2
+    logic [10:0]   pc1;                             // this instruction's PC + 1
     logic          cf1;
+    wire  [10:0]   pc0 = q[10:0] + 11'(q[12]);      // this instruction's PC: PC + K
     always_ff @(posedge clk) begin
         q   <= pcm[thn];
         th  <= thn;
         th1 <= th;
-        pc1 <= q[10:0] + 11'd1;
-        pc2 <= q[10:0] + 11'd2;
+        pc1 <= q[10:0] + {9'd0, q[12], !q[12]};     // PC + K + 1
         cf1 <= q[11];
     end
-    assign iaddr = q[10:0];
+    assign iaddr = pc0;
 
     // ---- S1: decode, register reads -----------------------------------------------------
     wire is_alui = (insn & FMT_ALU_IMM_MASK) == FMT_ALU_IMM_MATCH;
@@ -134,7 +140,7 @@ module f1_core
     logic          we2, ld2, st2, sk2, jal2, jmp2, setc2, cf2;
     logic [3:0]    off2;
     logic [3:0]    rd2;
-    logic [10:0]   pc12, pc22;
+    logic [10:0]   pc12;
     always_ff @(posedge clk) begin
         xd    <= rfa[{th1, insn[11:8]}];
         xs    <= rfb[{th1, ra_s}];
@@ -162,7 +168,6 @@ module f1_core
         cc2   <= insn[2:0];
         rd2   <= insn[11:8];
         pc12  <= pc1;
-        pc22  <= pc2;
         cf2   <= cf1;
     end
 
@@ -173,9 +178,10 @@ module f1_core
     f1_alu alu (.m(m2), .kl(kl2), .kh(kh2), .inv(inv2), .cin(cin2), .shr(shr2), .x(xd), .s, .y, .co);
     wire c;
     f1_cond cnd (.v(xd), .cf(cf2), .cc(cc2), .t(c));
-    wire [10:0] pcn = jmp2 ? im2[10:0] : jal2 ? xs[10:0] : (sk2 & c) ? pc22 : pc12;
+    wire        skn = sk2 & c;                       // K: skip the next instruction
+    wire [10:0] pcn = jmp2 ? im2[10:0] : jal2 ? xs[10:0] : pc12;
     wire        cfn = setc2 ? co : shr2 ? xd[0] : cf2;
-    always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};
+    always_ff @(posedge clk) if (g2) pcm[th2] <= {skn, cfn, pcn};
 
     wire [DA-1:0] ea = xs[DA-1:0] + DA'(off2);       // rs + k
     assign daddr = ea;
@@ -204,12 +210,12 @@ module f1_core
     logic          c3, st3;
     logic [DA-1:0] ea3;
     always_ff @(posedge clk) begin
-        pcx1  <= q[10:0];
+        pcx1  <= pc0;
         pcx2  <= pcx1;
         insn2 <= insn;
         pcx3  <= pcx2;
         insn3 <= insn2;
-        pcn3  <= pcn;
+        pcn3  <= pcn + 11'(skn);                    // the PC the thread runs next
         c3    <= cfn;
         st3   <= st2;
         ea3   <= ea;

@@ -213,7 +213,7 @@ weak:
 
 | leak | built as | must break |
 |---|---|---|
-| L1 | the parked PC+2 skip flag, done wrongly: one flag shared by all threads, not one per thread | Theorem 3 |
+| L1 | the skip flag K of step 2c (D-012), done wrongly: one flip-flop shared by all threads, not a bit beside each PC in `pcm` | Theorem 3 |
 | L2 | the carry flag in one flip-flop instead of beside each PC in `pcm` | Theorem 3 |
 | L3 | register-file aliasing: thread j+1's writes to r15 land in thread j's r15 (j is the thread Theorem 3 watches) | Theorem 3 |
 | L4 | a data-dependent stall: `th` waits one clock after any load from I/O | Theorems 1 and 3 |
@@ -238,6 +238,10 @@ weak:
 
 Run with `make formal` (`formal/run.py`). OSS CAD Suite 2026-11-01: Yosys 0.70+286 with the
 slang front end, SymbiYosys, the yices SMT solver. linux-aarch64.
+
+**Re-run on the step 2c core (D-012, 2026-12-02):** every proof passes, every cover is
+reached and every planted leak is caught, with the leak patches rewritten for the new RTL.
+The tables below are the first run; only L1's row changed (noted there).
 
 **How the checks are run:**
 - the core is `rtl/core/f1_core.sv`, unmodified;
@@ -268,7 +272,7 @@ Theorem 3's leaks are run against each of the four threads (24 runs in all, 76�
 
 | leak | theorem | result |
 |---|---|---|
-| L1 shared skip flag (step 2c done wrongly) | 3, j = 0 / 1 / 2 / 3 | **caught** for every j: `C1_record` fails at clock 23 / 24 / 25 / 26 |
+| L1 shared skip flag (step 2c done wrongly) | 3, j = 0 / 1 / 2 / 3 | **caught** for every j: `C1_record` fails at clock 23 / 24 / 25 / 26. Re-run on the step 2c core (2026-12-02), where L1 shares the real K: `C2_iaddr` at clock 20 / 21 / 22 / 23 |
 | L2 one shared carry flip-flop | 3, every j | **caught:** `C1_record`, clocks 23–26 |
 | L3 thread j+1's r15 writes alias thread j's | 3, every j | **caught:** `C2_data`, clocks 22–25 |
 | L4 data-dependent stall | 1 | **caught:** `T1a_thread_b`, clock 23 |

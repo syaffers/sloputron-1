@@ -3,6 +3,7 @@
 
   scripts/t5_limits.py build [--seeds 1-16]      one placement per seed, built for BASE_MHZ
   scripts/t5_limits.py sweep [--seeds 1-16] [--rounds 3] [--csv docs/research/t5_limits.csv]
+  --dir build/t5 (default) holds the placements; use another to keep a second design's apart
 
 Each seed is built once (synthesis + nextpnr, as scripts/board_sweep.py does). The clock is
 then changed by rewriting only the PLL's divider bits in the .asc file (Project IceStorm's
@@ -30,6 +31,7 @@ import icebox  # noqa: E402
 BASE_MHZ = 132
 CLKS_PER_BIT = (BASE_MHZ * 1_000_000 + 57_600) // 115_200   # rtl/board/sloputron.sv
 PORT = "/dev/ttyUSB1"
+BUILD = os.path.join(ROOT, "build", "t5")
 FIELDS = {"DIVR": 4, "DIVF": 7, "DIVQ": 3, "FILTER_RANGE": 3}
 
 
@@ -77,7 +79,7 @@ def pll_put(ic, vals):
 
 
 def seed_dir(seed):
-    return os.path.join(ROOT, "build", "t5", f"s{seed}")
+    return os.path.join(BUILD, f"s{seed}")
 
 
 def crit_class(log):
@@ -165,13 +167,16 @@ def do_sweep(seeds, rounds, csv_path, secs):
 
 
 def main():
+    global BUILD
     p = argparse.ArgumentParser()
     p.add_argument("cmd", choices=["build", "sweep"])
     p.add_argument("--seeds", default="1-16")
     p.add_argument("--rounds", type=int, default=3)
     p.add_argument("--secs", type=float, default=4)
     p.add_argument("--csv", default=os.path.join(ROOT, "docs", "research", "t5_limits.csv"))
+    p.add_argument("--dir", default=BUILD, help="where the placements are built")
     a = p.parse_args()
+    BUILD = os.path.abspath(a.dir)
     lo, _, hi = a.seeds.partition("-")
     seeds = list(range(int(lo), int(hi or lo) + 1))
     if a.cmd == "build":

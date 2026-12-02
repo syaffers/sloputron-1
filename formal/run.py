@@ -28,18 +28,18 @@ THEOREMS = {
 LEAKS = {
     "L4": ("t1 t3", "data-dependent stall: the thread counter waits one clock after a load from I/O",
            [("        th  <= thn;\n", "        th  <= (dre && daddr[11]) ? th : thn;\n")]),
-    "L1": ("t3", "the parked PC+2 skip flag done wrongly: one flag shared by all threads",
+    "L1": ("t3", "the skip flag K (step 2c) in one flip-flop shared by all threads, not beside each PC",
            [("    logic [TB-1:0] th = '0;\n", "    logic [TB-1:0] th = '0;\n    logic skf = 1'b0;\n"),
-            ("pc1 <= q[10:0] + 11'd1;", "pc1 <= q[10:0] + 11'd1 + 11'(skf);"),
-            ("(sk2 & c) ? pc22 : pc12;", "pc12;"),
-            ("always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};",
-             "always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};\n"
-             "    always_ff @(posedge clk) skf <= g2 & sk2 & c;")]),
+            ("pc0 = q[10:0] + 11'(q[12]);", "pc0 = q[10:0] + 11'(skf);"),
+            ("pc1 <= q[10:0] + {9'd0, q[12], !q[12]};", "pc1 <= q[10:0] + {9'd0, skf, !skf};"),
+            ("always_ff @(posedge clk) if (g2) pcm[th2] <= {skn, cfn, pcn};",
+             "always_ff @(posedge clk) if (g2) pcm[th2] <= {skn, cfn, pcn};\n"
+             "    always_ff @(posedge clk) if (g2) skf <= skn;")]),
     "L2": ("t3", "the carry flag in one flip-flop shared by all threads, not beside each PC",
            [("    logic [TB-1:0] th = '0;\n", "    logic [TB-1:0] th = '0;\n    logic cshared = 1'b0;\n"),
             ("        cf1 <= q[11];\n", "        cf1 <= cshared;\n"),
-            ("always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};",
-             "always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};\n"
+            ("always_ff @(posedge clk) if (g2) pcm[th2] <= {skn, cfn, pcn};",
+             "always_ff @(posedge clk) if (g2) pcm[th2] <= {skn, cfn, pcn};\n"
              "    always_ff @(posedge clk) if (g2) cshared <= cfn;")]),
     "L3": ("t3", "register-file aliasing: thread j+1's writes to r15 land in thread j's r15",
            lambda j: [(f"r{f}[{{th3, rd3}}] <= wd;",
@@ -54,10 +54,10 @@ LEAKS = {
     "L6": ("t2", "the next PC skips one instruction when another thread stored on the clock before",
            [("    logic [TB-1:0] th = '0;\n",
              "    logic [TB-1:0] th = '0;\n    logic st_o = 1'b0;\n    always_ff @(posedge clk) st_o <= dwe;\n"),
-            ("pcm[th2] <= {cfn, pcn};", "pcm[th2] <= {cfn, pcn + 11'(st_o)};")]),
+            ("pcm[th2] <= {skn, cfn, pcn};", "pcm[th2] <= {skn, cfn, pcn + 11'(st_o)};")]),
     "L8": ("t2", "the PC memory is written during the start-up hold (the write is not gated by g2)",
-           [("always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};",
-             "always_ff @(posedge clk) pcm[th2] <= {cfn, pcn};")]),
+           [("always_ff @(posedge clk) if (g2) pcm[th2] <= {skn, cfn, pcn};",
+             "always_ff @(posedge clk) pcm[th2] <= {skn, cfn, pcn};")]),
     "L7": ("t1", "data-dependent retirement: an instruction is dropped when a load is in S2",
            [("        g0 <= go;\n", "        g0 <= go & !dre;\n")]),
 }

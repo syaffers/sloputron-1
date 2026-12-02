@@ -81,7 +81,7 @@ These are hypotheses to test in the order step 1 gives, each as a variant of `f1
 |---|---|---|---|
 | a | **`shl` and `rcl` through the adder**: x + x + carry-in | x + x is a left shift. Its carry out is the old bit 15, which is exactly the C that `shl` sets, and a carry-in of C gives `rcl`. The left shifts then need no output multiplexer input of their own, but the adder's second operand needs x as a new input, so part of the saving goes back. | 0–15 cells fewer |
 | b | **Logic operations in one LUT per bit** | and, or, xor and pass are four functions of (x, s). One 4-input LUT per bit, with two op bits, can make all four. Yosys may not find this by itself. | 10–20 cells fewer |
-| c | **A cheaper next-PC path** | PC + 1 and PC + 2 are two 11-bit adders, computed early for speed. One adder plus a carry-in may do, if the clock allows. | up to ~11 cells fewer |
+| c | **A cheaper next-PC path** | PC + 1 and PC + 2 are two 11-bit adders, computed early for speed. One adder plus a carry-in may do, if the clock allows. **Done (D-012):** a per-thread skip flag in `pcm` instead; 25 cells fewer and a faster clock (`alu.md`). | up to ~11 cells fewer |
 | d | **A shorter start-up hold** | Measure on the board how long the block RAMs actually need after configuration: try shorter holds, with many power cycles each. Then shorten the counter, or reuse PLL lock time. | up to ~10 cells fewer |
 | e | **Recheck the load/store offset** | D-008 called it marginal: +11 cells at the board's 12-bit addresses. Re-measure it on the real core. Removing it would change the ISA, so it needs a decision record. | ±11 cells |
 
@@ -96,7 +96,7 @@ confirms it ends at `pcm` WDATA.
 | | Idea | What it changes | Estimate |
 |---|---|---|---|
 | a | **Keep C in 4 flip-flops, written one stage later** | The carry out is registered at the end of S2 and written into the thread's flag in S3. The thread's next instruction first needs C in its own S1, 2 clocks later, so there is no hazard. `pcm` then holds only the PC, and the adder no longer feeds a BRAM write. | +5–15% Fmax for about 6–8 cells |
-| b | **The next limit, probably the skip test** | After (a), the slowest path is likely rd == 0 → skip → next PC → `pcm`. Options: resolve skips one stage later, which needs a 5th pipeline stage, so 5 or more threads; or cheaper zero-detect logic. | depends on (a) |
+| b | **The next limit, probably the skip test** | After (a), the slowest path is likely rd == 0 → skip → next PC → `pcm`. Options: resolve skips one stage later, which needs a 5th pipeline stage, so 5 or more threads; or cheaper zero-detect logic. Step 2c shortened it: the skip test now feeds only the flag K. | depends on (a) |
 | c | **8 threads and a 5th stage** | Only if (a) and (b) are not enough. Phase 3 measured 8 threads at +13 cells and no faster, but that was without splitting any path. One program would run at an eighth of the clock instead of a quarter. The score counts all copies, so this does not lower it. | unknown |
 
 **Owner decisions:**
