@@ -190,6 +190,21 @@ A superoptimiser for short sequences may be needed.
 
 **New if.** The toolchain sits in the loop, giving measured cells, not modelled ones.
 
+**Taken up (D-011, 2026-12-02).** First search: the existing ALU only. The Phase 4 ALU
+computes 14 operations from its control lines, and the ISA uses 8, so candidates differ
+only in decode. The kernels are lowered automatically per candidate. Research only:
+adopting a winner is a separate decision.
+
+**First results (2026-12-02, `t7_isa_search.md`).** The kernels never run `and` or `or`, so
+D-011 was widened to the skip and branch conditions. Within that space no candidate can
+make the four kernels faster:
+- a superoptimiser finds crc16's bit step already optimal (exhaustive to 3 instructions);
+- mul16's step is bounded by one register write per instruction.
+
+The loop-level search did find that the scored sort kernel is not optimal. Rotated, it
+runs 11.3% fewer instructions on ISA 1.0 unchanged, about +3% on the score (estimate).
+Adopting it is open.
+
 ## Parked
 
 **Step 2c, PC+2 as a skip flag.** The idea: store "skip next" as a per-thread bit beside C

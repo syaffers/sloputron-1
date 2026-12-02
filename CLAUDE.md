@@ -83,6 +83,7 @@ docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
+docs/research/t7_isa_search.md  T7: the ISA search (D-011); bench/t7/ = superoptimiser, sort loop variants
 docs/decisions/           decision record index
 baselines/                uniform harnesses for third-party cores + build.sh + results CSVs
 prims/                    primitive cost table: prims.sv, run.py (harness + 16-seed sweep), prims.csv
@@ -190,6 +191,10 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
     - 16 placements of one design, each run to its own limit by patching only the PLL
       bits: 127.5–150 MHz, 1.35–1.62× nextpnr's figure;
     - nextpnr ranks placements only weakly (ρ = 0.39); limits repeat within one step.
+- **T7 (D-011, `t7_isa_search.md`, `bench/t7/`):** no ISA in the D-011 space makes the four
+  kernels faster (superoptimiser). The scored sort kernel can be rotated for 11.3% fewer
+  instructions on ISA 1.0 (score about +3%, estimate). **Open (owner):** adopt it as the
+  scored kernel?
   - T1 (`t1_theorem.md`, `make formal`): **Theorems 1–3 are proven** on the RTL by
     k-induction:
     - the fixed schedule;
@@ -208,7 +213,7 @@ and F5 (F5 runs F1's ISA on a single thread, D-003). **D-006 chose F1 with 4 thr
 | Barrel, 4–8 threads | **F4** — J4/Hive lineage | **F1** — Octavo/BRISKI/XMOS lineage |
 
 ## Open questions (owner decides; don't assume)
-- None open right now.
+- T7: adopt the rotated sort loop as the scored kernel (`docs/research/t7_isa_search.md`)?
 - Settled in D-002: Q1 (barrels are ranked on N copies), Q3 (geometric mean), the benchmark
   variants, and assembly only.
 - Settled in D-004: Q4. The UART is not scored for any design: a single-thread core's

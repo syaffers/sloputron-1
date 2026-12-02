@@ -42,7 +42,9 @@ more Phase 4 tuning ([plan](docs/phase4/plan.md)).
 - T5, does nextpnr's clock predict the chip: done. 16 placements of one design run up to
   127.5–150 MHz on the board, 1.35–1.62× nextpnr's figure. nextpnr ranks them only weakly
   ([findings](docs/research/t5_timing.md)).
-- T7, a search that designs the ISA: next.
+- T7, a search that designs the ISA: no instruction set in its space makes the kernels
+  faster, but it found a sort loop 11.3% shorter on ISA 1.0
+  ([first results](docs/research/t7_isa_search.md)).
 
 ## Quick start (Debian or macOS)
 ```
