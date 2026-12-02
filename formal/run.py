@@ -22,27 +22,30 @@ THEOREMS = {
     **{f"t3j{j}": ("t3_isolation", 8, 12, f"-G J={j} ", "zero") for j in range(4)},
 }
 
-# Planted leaks: (theorem it must break, description, [(old, new), ...] applied to f1_core.sv)
+# Planted leaks: (theorems it must break, description, [(old, new), ...] applied to f1_core.sv).
+# "t3" means Theorem 3 for every thread j. A patch list may be a function of j, so that the
+# leak reaches the thread the theorem watches.
 LEAKS = {
-    "L4": ("t1 t3j0", "data-dependent stall: the thread counter waits one clock after a load from I/O",
+    "L4": ("t1 t3", "data-dependent stall: the thread counter waits one clock after a load from I/O",
            [("        th  <= thn;\n", "        th  <= (dre && daddr[11]) ? th : thn;\n")]),
-    "L1": ("t3j0", "the parked PC+2 skip flag done wrongly: one flag shared by all threads",
+    "L1": ("t3", "the parked PC+2 skip flag done wrongly: one flag shared by all threads",
            [("    logic [TB-1:0] th = '0;\n", "    logic [TB-1:0] th = '0;\n    logic skf = 1'b0;\n"),
             ("pc1 <= q[10:0] + 11'd1;", "pc1 <= q[10:0] + 11'd1 + 11'(skf);"),
             ("(sk2 & c) ? pc22 : pc12;", "pc12;"),
             ("always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};",
              "always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};\n"
              "    always_ff @(posedge clk) skf <= g2 & sk2 & c;")]),
-    "L2": ("t3j0", "the carry flag in one flip-flop shared by all threads, not beside each PC",
+    "L2": ("t3", "the carry flag in one flip-flop shared by all threads, not beside each PC",
            [("    logic [TB-1:0] th = '0;\n", "    logic [TB-1:0] th = '0;\n    logic cshared = 1'b0;\n"),
             ("        cf1 <= q[11];\n", "        cf1 <= cshared;\n"),
             ("always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};",
              "always_ff @(posedge clk) if (g2) pcm[th2] <= {cfn, pcn};\n"
              "    always_ff @(posedge clk) if (g2) cshared <= cfn;")]),
-    "L3": ("t3j0", "register-file aliasing: thread 1's writes to r15 land in thread 0's r15",
-           [("rfa[{th3, rd3}] <= wd;", "rfa[(th3 == 2'd1 && rd3 == 4'd15) ? 6'd15 : {th3, rd3}] <= wd;"),
-            ("rfb[{th3, rd3}] <= wd;", "rfb[(th3 == 2'd1 && rd3 == 4'd15) ? 6'd15 : {th3, rd3}] <= wd;")]),
-    "L5": ("t3j0", "forwarding that ignores the thread: S1 takes S3's result when the register numbers match",
+    "L3": ("t3", "register-file aliasing: thread j+1's writes to r15 land in thread j's r15",
+           lambda j: [(f"r{f}[{{th3, rd3}}] <= wd;",
+                       f"r{f}[(th3 == 2'd{(j + 1) % 4} && rd3 == 4'd15) ? 6'd{16 * j + 15} : {{th3, rd3}}] <= wd;")
+                      for f in ("fa", "fb")]),
+    "L5": ("t3", "forwarding that ignores the thread: S1 takes S3's result when the register numbers match",
            [("    logic [15:0]   y3;\n    logic          we3, ld3;\n    logic [3:0]    rd3;\n", ""),
             ("    logic [TB-1:0] th = '0;\n",
              "    logic [TB-1:0] th = '0;\n    logic [15:0] y3;\n    logic we3, ld3;\n    logic [3:0] rd3;\n"),
@@ -102,7 +105,10 @@ def run(thm, leak=None, startup=16, mode="prove"):
     os.makedirs(work)
     src = open(os.path.join(ROOT, "rtl/core/f1_core.sv")).read()
     if leak:
-        for old, new in LEAKS[leak][2]:
+        patches = LEAKS[leak][2]
+        if callable(patches):
+            patches = patches(int(thm[3]) if thm.startswith("t3j") else 0)
+        for old, new in patches:
             n = src.count(old)
             if n != 1:
                 sys.exit(f"{leak}: patch matches {n} times, expected 1: {old!r}")
@@ -114,7 +120,14 @@ def run(thm, leak=None, startup=16, mode="prove"):
     p = subprocess.run(["sby", "-f", f"{top}.sby", mode], cwd=work, capture_output=True, text=True)
     status = "PASS" if "DONE (PASS" in p.stdout else "FAIL" if "DONE (FAIL" in p.stdout else "ERROR"
     why = [l.split("summary: ")[1] for l in p.stdout.splitlines()
-           if "summary:" in l and ("failed" in l or "unreached" in l or "reached cover" in l)]
+           if "summary:" in l and ("failed" in l or "unreached" in l)]
+    if mode == "cover":   # the summary truncates the list of reached covers; the log does not
+        hit = {}
+        for l in p.stdout.splitlines():
+            m = re.search(r"Reached cover statement in step (\d+) at \w+: (\S+)", l)
+            if m:
+                hit.setdefault(int(m.group(1)), []).append(m.group(2))
+        why += [f"reached at step {k}: {' '.join(v)}" for k, v in sorted(hit.items())]
     if status == "ERROR":
         why = [l for l in p.stdout.splitlines() if "ERROR" in l or "rror" in l][-5:]
     return status, time.time() - t, why, work
@@ -171,10 +184,12 @@ def main():
     ap.add_argument("--leaks", action="store_true")
     ap.add_argument("--startup", type=int, default=16)
     ap.add_argument("--mode", default="prove", choices=["prove", "cover", "bmc"])
+    ap.add_argument("-j", "--jobs", type=int, default=1, help="SymbiYosys runs in parallel")
     a = ap.parse_args()
     if a.leaks:
         # a leak must give a real counterexample: bounded check past the start-up hold
-        jobs = [(t, l, "bmc", "FAIL") for l in sorted(LEAKS) for t in LEAKS[l][0].split()]
+        jobs = [(t, l, "bmc", "FAIL") for l in sorted(LEAKS) for t in LEAKS[l][0].split()
+                for t in ([f"t3j{j}" for j in range(4)] if t == "t3" else [t])]
     elif a.thm:
         jobs = [(a.thm, a.leak, a.mode, None)]
     else:
@@ -182,13 +197,15 @@ def main():
     bad = 0
     if not a.leaks and not a.thm:
         bad += not structure()
-    for thm, leak, mode, want in jobs:
-        status, secs, why, work = run(thm, leak, a.startup, mode)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(a.jobs) as ex:
+        res = list(ex.map(lambda jb: run(jb[0], jb[1], a.startup, jb[2]), jobs))
+    for (thm, leak, mode, want), (status, secs, why, work) in zip(jobs, res):
         ok = want is None or status == want
         bad += not ok
         print(f"{thm:4s} {leak or 'core':5s} {mode:5s} STARTUP={a.startup:<5d} {status:5s} {secs:6.1f} s"
               f"{'' if ok else '  UNEXPECTED (want ' + want + ')'}  {work}")
-        for w in why[:6]:
+        for w in why[:16]:
             print("      ", w)
     sys.exit(1 if bad else 0)
 

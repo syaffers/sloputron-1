@@ -189,7 +189,8 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
     - no instruction lost or repeated;
     - non-interference for every thread, with the other threads starting from any state.
 
-    All 8 planted leaks are caught. Open: the per-format cover.
+    All 8 planted leaks are caught, for every thread, and every cover (each instruction
+    class, each thread) is reached. **T1 is done** (2026-12-02).
 
 Shortlist (D-001), a 2×2 of thread organisation × operand model. D-005 narrowed it to F1
 and F5 (F5 runs F1's ISA on a single thread, D-003). **D-006 chose F1 with 4 threads.**
