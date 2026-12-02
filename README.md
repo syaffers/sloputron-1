@@ -25,7 +25,8 @@ Phase 4 (in progress) took the core from 374 cells and a score of 46,175
 (`docs/phase4/alu.md`).
 
 - **On the board** it prints a banner and echoes bytes over the UART. With the PLL it runs
-  a self-checking stress test correctly up to 132 MHz.
+  a self-checking stress test correctly up to 127.5–150 MHz, depending on the placement
+  ([T5](docs/research/t5_timing.md)).
 - **Verification:** a C instruction-set simulator checks every instruction the RTL
   finishes, in lockstep, on test programs and random ones.
 - **Proven timing isolation** ([T1](docs/research/t1_theorem.md)): on the RTL, by
@@ -38,8 +39,8 @@ Phase 4 (in progress) took the core from 374 cells and a score of 46,175
 **Now:** research threads ([list](docs/research/threads.md)), a breadth-first look before
 more Phase 4 tuning ([plan](docs/phase4/plan.md)).
 - T1, timing isolation: done.
-- T5, does nextpnr's clock predict the chip: under way. In 14 of 34 board builds the
-  reported clock was the UART receiver's, not the CPU's
+- T5, does nextpnr's clock predict the chip: done. 16 placements of one design run up to
+  127.5–150 MHz on the board, 1.35–1.62× nextpnr's figure. nextpnr ranks them only weakly
   ([findings](docs/research/t5_timing.md)).
 - T7, a search that designs the ISA: next.
 

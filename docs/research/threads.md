@@ -147,6 +147,11 @@ The early data says it does not: one build that nextpnr put at 77.8 MHz ran at 1
   the CPU (this includes the 77.8 MHz build);
 - passes and failures overlap at 1.41–1.63× nextpnr's figure.
 
+**Done (2026-12-02).** Designed experiment: 16 placements of one design, each run to its own
+limit 3 times, by patching only the PLL bits. Limits are 127.5–150 MHz, 1.35–1.62× each
+placement's nextpnr figure. nextpnr ranks placements only weakly (Spearman's ρ = 0.39, 95%
+interval −0.19 to 0.81). Limits repeat to within one clock step.
+
 **Measure.** The correlation between predicted and measured clocks, how much the
 measurements move from run to run, and temperature if we can control it.
 
