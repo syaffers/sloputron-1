@@ -203,7 +203,8 @@ make the four kernels faster:
 
 The loop-level search did find that the scored sort kernel is not optimal. Rotated, it
 runs 11.3% fewer instructions on ISA 1.0 unchanged, about +3% on the score (estimate).
-Adopting it is open.
+Not adopted (owner): the score compares hardware, and a kernel change would only shift
+every figure.
 
 ## Parked
 

@@ -193,8 +193,8 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
     - nextpnr ranks placements only weakly (ρ = 0.39); limits repeat within one step.
 - **T7 (D-011, `t7_isa_search.md`, `bench/t7/`):** no ISA in the D-011 space makes the four
   kernels faster (superoptimiser). The scored sort kernel can be rotated for 11.3% fewer
-  instructions on ISA 1.0 (score about +3%, estimate). **Open (owner):** adopt it as the
-  scored kernel?
+  instructions on ISA 1.0 (score about +3%, estimate). Not adopted (owner, 2026-12-02):
+  the score compares hardware, and the scored kernels stay fixed.
   - T1 (`t1_theorem.md`, `make formal`): **Theorems 1–3 are proven** on the RTL by
     k-induction:
     - the fixed schedule;
@@ -213,7 +213,6 @@ and F5 (F5 runs F1's ISA on a single thread, D-003). **D-006 chose F1 with 4 thr
 | Barrel, 4–8 threads | **F4** — J4/Hive lineage | **F1** — Octavo/BRISKI/XMOS lineage |
 
 ## Open questions (owner decides; don't assume)
-- T7: adopt the rotated sort loop as the scored kernel (`docs/research/t7_isa_search.md`)?
 - Settled in D-002: Q1 (barrels are ranked on N copies), Q3 (geometric mean), the benchmark
   variants, and assembly only.
 - Settled in D-004: Q4. The UART is not scored for any design: a single-thread core's
