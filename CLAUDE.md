@@ -191,6 +191,8 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
        for 1.33–2.67 µs after configuration (`scripts/hold_test.py`, `programs/startup.s`,
        100–400 restarts per hold). The hold is now 64 clocks at 12 MHz (≥ 5.33 µs at any
        clock; was 1,024): **271 LC, 105.4 / 101.4 MHz, score 70,375**; board 370 LC.
+     - 2e done (2026-12-03): the load/store offset is kept (7 cells; without it sort is 12%
+       slower, net about −0.7%, estimate). ISA 1.0 unchanged; note in D-008.
   3. Shorten the critical path (register read → adder → C → `pcm` write): keep C in 4
      flip-flops written a stage later; then the skip path; 8 threads only if needed.
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).

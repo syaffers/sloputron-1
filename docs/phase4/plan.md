@@ -83,7 +83,7 @@ These are hypotheses to test in the order step 1 gives, each as a variant of `f1
 | b | **Logic operations in one LUT per bit** | and, or, xor and pass are four functions of (x, s). One 4-input LUT per bit, with two op bits, can make all four. Yosys may not find this by itself. | 10–20 cells fewer |
 | c | **A cheaper next-PC path** | PC + 1 and PC + 2 are two 11-bit adders, computed early for speed. One adder plus a carry-in may do, if the clock allows. **Done (D-012):** a per-thread skip flag in `pcm` instead; 25 cells fewer and a faster clock (`alu.md`). | up to ~11 cells fewer |
 | d | **A shorter start-up hold** | Measure on the board how long the block RAMs actually need after configuration: try shorter holds, with many power cycles each. Then shorten the counter, or reuse PLL lock time. **Done (D-013):** the RAMs need 1.33–2.67 µs; the hold is now 64 clocks at 12 MHz, 5 cells fewer (`hold.md`). | up to ~10 cells fewer |
-| e | **Recheck the load/store offset** | D-008 called it marginal: +11 cells at the board's 12-bit addresses. Re-measure it on the real core. Removing it would change the ISA, so it needs a decision record. | ±11 cells |
+| e | **Recheck the load/store offset** | D-008 called it marginal: +11 cells at the board's 12-bit addresses. Re-measure it on the real core. Removing it would change the ISA, so it needs a decision record. **Rechecked, kept (owner, 2026-12-03):** step 1 measured it at 7 cells; without it sort takes 12% and mul16 2% more cycles, so the score would move by about −0.7% (estimate), and the scored kernels would have to change (D-008, "Rechecked in Phase 4"). | ±11 cells |
 
 **Adopt** a change when it improves the work per clock per cell and does not lower Fmax
 beyond the noise.
