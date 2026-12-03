@@ -1,0 +1,13 @@
+date,commit,step,metric,value,method,marker,note
+2026-11-24,4096b64,0.3,cells,461,"nextpnr after placement, 16 seeds (results.csv)",,"the F1 CPU on the board at 12 MHz: ISA 0.3, UART, LEDs (D-007)"
+2026-11-25,e6d6a35,1.0,cells,481,"nextpnr after placement, 16 seeds (results.csv)",ISA 1.0 + PLL,"ISA 1.0 (D-008); optional PLL; the core waits for PLL lock"
+2026-11-25,a1f3dfb,1.0 +port,cells,482,"nextpnr after placement, 16 seeds (results.csv)",,"retirement port for the lockstep check (unconnected on the board)"
+2026-11-27,115beb9,2a,cells,411,"nextpnr after placement, 16 seeds (results.csv)",,"Phase 4 step 2a"
+2026-11-27,610f934,2b,cells,401,"nextpnr after placement, 16 seeds (results.csv)",,"Phase 4 step 2b"
+2026-12-02,cb64c82,2c,cells,375,"nextpnr after placement, 16 seeds (results.csv)",,"Phase 4 step 2c (D-012)"
+2026-12-03,0f8bc16,2d,cells,370,"nextpnr after placement, 16 seeds (results.csv)",,"Phase 4 step 2d (D-013)"
+2026-11-25,e6d6a35,0.3,limit_mhz,114,"highest clock that all 3 builds pass (board_sweep.py, stress.s)",,"docs/phase3/board.md; each clock is its own build"
+2026-11-25,e6d6a35,1.0,limit_mhz,126,"highest clock that all 3 builds pass (board_sweep.py, stress.s)",ISA 1.0,"docs/phase3/board.md; 1.0's stress program has a different instruction mix from 0.3's"
+2026-11-27,7752e13,2b,limit_mhz,132,"highest clock that all 3 builds pass (board_sweep.py, stress.s)",,"docs/phase4/alu.md"
+2026-12-02,8468ba7,"2b, T5",limit_mhz,138,"median over 16 placements, each run to its own limit, 3 rounds (T5)",T5 method,"docs/research/t5_timing.md; range 127.5-150 MHz"
+2026-12-02,cb64c82,2c,limit_mhz,147,"median over 16 placements, each run to its own limit, 3 rounds (T5)",,"docs/phase4/alu.md; range 126-162 MHz"

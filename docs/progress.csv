@@ -1,6 +1,10 @@
-date,commit,step,cells,fmax_median,fmax_worst,score,seeds,toolchain,platform,note
-2026-11-27,d59bb57,base,374,95.44,90.7,46175,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,"Phase 4 baseline: f1_core as scored (D-009)"
-2026-11-27,115beb9,2a,312,93.47,91.42,54208,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,"ALU result path mapped by hand"
-2026-11-27,610f934,2b,301,101.83,97.39,61215,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,"operand = rs or one constant register"
-2026-12-02,cb64c82,2c,276,105.79,101.9,69356,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,"per-thread skip flag instead of PC+2 (D-012)"
-2026-12-03,0f8bc16,2d,271,105.4,101.43,70375,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,"start-up hold measured, 1024 -> 64 clocks (D-013)"
+date,commit,step,cells,fmax_median,fmax_worst,score,seeds,toolchain,platform,marker,note
+2026-11-24,dfe04b8,v2,330,73.95,70.24,33264,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"Phase 3: F1 with 4 threads, ISA v2; scored as the benchmark copy bench/rtl/r_f1.sv (D-005)"
+2026-11-24,1664c41,v3,336,89.97,87.06,37364,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,ISA v3,"ISA v3: add/sub set a carry flag; the compare no longer steers the next PC in the same cycle"
+2026-11-25,e6d6a35,v3 again,336,92.21,87.7,38295,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"the same v3 design measured again in the ISA 1.0 run: placement noise, not a change"
+2026-11-25,e6d6a35,1.0,354,95.41,91.82,48768,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,ISA 1.0 (D-008),"ISA 1.0: branch on carry, carry shifts, load/store offset"
+2026-11-27,d59bb57,base,374,95.44,90.7,46175,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,real core scored (D-009),"Phase 4 baseline: f1_core itself, with the board's start-up hold, replaces the benchmark copy"
+2026-11-27,115beb9,2a,312,93.47,91.42,54208,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"ALU result path mapped by hand"
+2026-11-27,610f934,2b,301,101.83,97.39,61215,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"operand = rs or one constant register"
+2026-12-02,cb64c82,2c,276,105.79,101.9,69356,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"per-thread skip flag instead of PC+2 (D-012)"
+2026-12-03,0f8bc16,2d,271,105.4,101.43,70375,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"start-up hold measured, 1024 -> 64 clocks (D-013)"
