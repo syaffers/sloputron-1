@@ -1,6 +1,6 @@
-# Phase 4 steps 2a and 2b — The ALU result path and its operand
+# Phase 4 steps 2a–2c — The ALU result path, its operand and the skip flag
 
-**Measured 2026-11-27** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
+**Measured 2026-11-27 (2a, 2b) and 2026-12-02 (2c)** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
 (slang) and nextpnr-ice40 0.11.1-85-ga2c64799. Standard harness, score sizes, the board's
 1,024-clock start-up hold (`bench/run.py core`, `bench/score.py`).
 
@@ -14,10 +14,17 @@
 | **step 2b: the operand** | **301** | **101.8 / 97.4 MHz (16 seeds)** | **61,215** |
 | the same build, 32 seeds | 301 | 101.8 / 95.2 MHz | — |
 | step 2b, unrolled kernels (x15) | 301 | same build | 94,116 |
+| **step 2c: the skip flag (D-012)** | **276** | **105.8 / 101.9 MHz (16 seeds)** | **69,356** |
+| step 2c, unrolled kernels (x15) | 276 | same build | 106,633 |
 
 Steps 2a and 2b together: 73 cells fewer (−20%), the clock 6.7% higher, and the score
 +32.6% against the baseline (+25.5% against the Phase 3 figure, 48,768). In the fit
 harness the core went 454 → 378 → 367 cells. The kernel cycles do not change.
+
+Step 2c adds 25 cells fewer and +3.9% on nextpnr's clock: score **69,356**, +13.3% on step
+2b and +50.2% on the D-009 baseline. Fit harness 367 → 340 cells. On the board, 16
+placements run to their own limits: median **138 → 147 MHz** (see "On the board (after
+step 2c)").
 
 ## Step 2a — The ALU result path
 
@@ -151,3 +158,67 @@ Run 2026-11-27 on the iCEstick, the same board as in Phase 3.
 - These builds hold the PLL and the stress program and use 419–429 cells; the 12 MHz build
   uses 401.
 - Caveats as in Phase 3: one board, room temperature, a few seconds per point.
+
+## Step 2c — The skip flag (D-012)
+
+**Before.** S0 computed PC+1 and PC+2; both went through S1, and S2 chose PC+2 when a skip
+was taken. That is an adder and 22 pipeline flip-flops (`breakdown.md`: 40 cells), and it
+put the skip test (is rd zero: 4 LUT levels) in front of the next-PC choice, on the
+slowest path.
+
+**After.** A taken skip writes PC+1 into `pcm` with a new bit **K = 1** beside C. On the
+thread's next turn, S0 fetches from PC + K and computes PC + K + 1. So:
+- the skip test only feeds one `pcm` data bit, and the next-PC choice loses an input;
+- the add moves to S0, which has a whole clock for it;
+- `pcm` is 13 bits wide instead of 12, in the same BRAM.
+
+K is per-thread state, like C. A skipped instruction still takes no clock: the lockstep
+check against the C ISS counts every clock (0 mismatches on all 10 programs). The
+retirement port reports the PC the thread really runs (PC + K), so the checks see the
+same architecture as before.
+
+**Result** (16 seeds, `bench/run.py core fit_core`, `bench/score.py`):
+
+| `f1_core` | Cells | LUT / carry / FF | Fmax median / worst | Score |
+|---|---:|---|---|---:|
+| step 2b | 301 | 232 / 48 / 136 | 101.8 / 97.4 MHz | 61,215 |
+| **step 2c** | **276** | 222 / 51 / 114 | **105.8 / 101.9 MHz** | **69,356** |
+
+The estimate was 20–25 cells (`threads.md`); 25 came out. The slowest paths are now spread
+over three kinds in the 16 seeds: the skip test into `pcm` (K), the ALU's output, and the
+harness's LED register behind the ALU. No single path dominates any more.
+
+**Proofs** (`make formal`, `make formal-leaks`, T1; same toolchain):
+- Theorems 1–3 are proven by k-induction for every thread, with start-up holds of 16 and
+  1,024 clocks. Every cover is reached for every thread, including a taken and a
+  not-taken skip.
+- All 8 planted leaks are still caught. Leak L1 is now this design done wrongly: K in one
+  flip-flop shared by all threads. Theorem 3 catches it for every thread, at thread j's
+  next fetch (`C2_iaddr`, clocks 20–23).
+- The leak patches in `formal/run.py` were rewritten for the new RTL; the theorems and
+  wrappers did not change.
+
+## On the board (after step 2c)
+
+Run 2026-12-02 on the same iCEstick.
+- **12 MHz:** `make prog D=sloputron`, `make uart-test`: 4,096 bytes, 0 bad chunks.
+- **Board design:** 401 → 375 cells (16 seeds; nextpnr 97.2 / 93.5 MHz, was 97.7 / 94.6).
+- **Clock limits, T5's method** (`scripts/t5_limits.py --dir build/t5_2c`, results in
+  `step2c_limits.csv`): 16 placements built at 132 MHz, each run up the PLL grid until two
+  clocks in a row fail, 3 rounds in random order. A placement's limit is the median of its
+  3 rounds. Compared with T5's 16 placements of the step 2b design
+  (`docs/research/t5_limits.csv`, same board, the same day: 05:41–07:00 against 13:06–14:54):
+
+| | cells (with PLL) | nextpnr median | limit median | limit range | limit mean |
+|---|---:|---:|---:|---|---:|
+| step 2b (T5) | 427 | 91.8 MHz | 138 MHz | 127.5–150 | 138.5 MHz |
+| **step 2c** | **403** | 93.9 MHz | **147 MHz** | 126–162 | **145.9 MHz** |
+
+- The mean limit rises by 7.4 MHz (+5.4%); 95% bootstrap interval +1.7 to +13.2 MHz;
+  permutation test p = 0.02. The placements of the two designs are unrelated, so the
+  comparison is between two groups of 16, not seed by seed.
+- 14 of 16 placements of step 2c run at 138 MHz or more; 2 are lower (126 and 135).
+- **Isolated failures:** in the first half hour of round 1, three placements failed at
+  150 MHz and passed above it. None repeated in rounds 2 and 3; the median of 3 rounds
+  removes them. In 99 failing points: 90 wrong answers, 4 silent, 5 hangs.
+- Caveats as in T5: one board, room temperature, 4 s per point.

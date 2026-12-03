@@ -208,12 +208,7 @@ every figure.
 
 ## Parked
 
-**Step 2c, PC+2 as a skip flag.** The idea: store "skip next" as a per-thread bit beside C
-in the PC memory, and add it at the next fetch.
-- This is *not* branch prediction or speculation. Nothing runs and gets undone. The flag is
-  per-thread state, like the carry flag, and other threads cannot see it.
-- The owner prefers to explore before taking it.
-- T1 is the tool that would answer the security question with a proof. It now exists. Leak
-  L1 is the *shared*-flag version of this idea, and Theorem 3 catches it. The per-thread
-  version would have to pass `make formal` unchanged.
-- Estimated 20–25 cells and a shorter critical path; not built.
+**Step 2c, PC+2 as a skip flag: done (D-012, 2026-12-02).** Built as a per-thread bit K
+beside C in `pcm`. T1's proofs pass unchanged, and L1 (K shared by all threads) is caught.
+25 cells fewer, score 61,215 → 69,356, board limit median 138 → 147 MHz
+(`docs/phase4/alu.md`).
