@@ -21,6 +21,31 @@ pinned open-source toolchain (OSS CAD Suite 2026-11-01).
 | The core, as scored (score **70,375**: iterations/s per 1000 cells, D-002 kernels) | 271 | 105.4 / 101.4 MHz |
 | The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 370 of 1,280 | 98.9 / 93.2 MHz |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/progress-core-dark.svg">
+  <img alt="The scored core, every change since Phase 3: score 33,264 to 70,375, clock 74.0 to 105.4 MHz, cells 330 to 271, with dashed lines at the ISA and measurement changes" src="docs/progress-core-light.svg">
+</picture>
+
+Every change that moved the scored core, in commit order ([data](docs/progress.csv)). A
+dashed line means the points on either side are not like for like:
+- **ISA v3:** a carry flag replaced the register compare that steered the next PC.
+- **ISA 1.0 (D-008):** branch on carry, carry shifts, a load/store offset.
+- **Real core scored (D-009):** until then the score was measured on a benchmark copy of
+  the CPU. From then on it is the board's core itself, with its start-up hold. That change
+  alone took the score from 48,768 to 46,175.
+
+"v3 again" is the same design measured again: the difference is placement noise.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/progress-board-dark.svg">
+  <img alt="The whole CPU on the board: measured clock limit 114 to 147 MHz, cells 461 to 370" src="docs/progress-board-light.svg">
+</picture>
+
+The clock is measured on the chip with the PLL ([data](docs/progress_board.csv)). Until
+step 2b it is the highest clock that all 3 builds pass. From **T5 method** on, it is the
+median over 16 placements, each run up to its own limit. Both charts are redrawn by
+`make progress`.
+
 Phase 4 (in progress) took the core from 374 cells and a score of 46,175
 (`docs/phase4/alu.md`).
 
