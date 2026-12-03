@@ -21,6 +21,14 @@ pinned open-source toolchain (OSS CAD Suite 2026-11-01).
 | The core, as scored (score **70,375**: iterations/s per 1000 cells, D-002 kernels) | 271 | 105.4 / 101.4 MHz |
 | The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 370 of 1,280 | 98.9 / 93.2 MHz |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/progress-dark.svg">
+  <img alt="The scored core step by step: score 46,175 to 70,375, clock 95.4 to 105.4 MHz, cells 374 to 271" src="docs/progress-light.svg">
+</picture>
+
+One point per change that moved the scored core ([data](docs/progress.csv), redrawn by
+`make progress`).
+
 Phase 4 (in progress) took the core from 374 cells and a score of 46,175
 (`docs/phase4/alu.md`).
 

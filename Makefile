@@ -100,7 +100,7 @@ PNR_FLAGS := --hx1k --package tq144 --pcf $(PCF) --freq $(FREQ) --timing-allow-f
 VWARN     := -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT
 VSIMFLAGS := $(VWARN) -Wno-UNUSEDSIGNAL -Wno-ZERODLY --binary --timing -j 0
 
-.PHONY: help all bits bit prog sweep report check sim lint formal formal-leaks uart-test isa isa-test iss iss-test toolchain versions clean
+.PHONY: help all bits bit prog sweep report progress check sim lint formal formal-leaks uart-test isa isa-test iss iss-test toolchain versions clean
 help:
 	@echo "make bits                  bitstreams for all designs -> build/<design>.bin (seed $(SEED))"
 	@echo "make bit  D=uart_echo      one bitstream"
@@ -116,6 +116,7 @@ help:
 	@echo "make formal-leaks          the planted leaks: each must fail its theorem"
 	@echo "make sweep                 $(SEEDS)-seed nextpnr sweep of every design"
 	@echo "make report NOTE='...'     sweep + append rows to results.csv (do this before committing hardware changes)"
+	@echo "make progress              redraw the README chart from docs/progress.csv (scripts/progress.py add STEP first)"
 	@echo "make check  [BASE=rev]     CI gate: budget, stale results.csv, silent regressions"
 	@echo "make toolchain / versions  fetch the pinned OSS CAD Suite / print tool versions"
 	@echo "(UART port: $(PORT))"
@@ -161,6 +162,9 @@ sweep: $(DESIGNS:%=$(B)/%/sweep.json)
 
 report: $(DESIGNS:%=$(B)/%/sweep.json)
 	python3 scripts/report.py --csv results.csv --note "$(NOTE)" $^
+
+progress:
+	python3 scripts/progress.py plot
 
 check: $(DESIGNS:%=$(B)/%/sweep.json)
 	python3 scripts/check_results.py --csv results.csv --budget $(BUDGET) $(if $(BASE),--base $(BASE)) $^

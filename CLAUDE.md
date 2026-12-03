@@ -42,6 +42,9 @@ entirely in an iCE40HX1K-TQ144.
 - Every architectural choice gets a short decision record in `docs/decisions/`.
 - Every pull request updates `README.md` with what it found or changed: a line or two,
   linking to the doc that has the detail. Keep the README short.
+- When a change moves the scored core (cells, Fmax or score), append its row to
+  `docs/progress.csv` (`scripts/progress.py add STEP`, after `bench/run.py core` and
+  `bench/score.py`) and redraw the README chart with `make progress`.
 - (Phase 1 onward) Every commit appends a row to `results.csv`: commit, cells, BRAMs, Fmax
   median/worst, benchmark cycles, code size. CI fails if the design exceeds the cell budget
   or regresses without a note.
@@ -91,6 +94,7 @@ bench/                    benchmark cores: Phase 3 copies (F1, F5; ISA v3 + D-00
 skel/                     F1–F5 datapath skeletons: rtl/, sim/ (crc16 + hazard tests), asm.py (+ reference interpreter), run.py (16-seed sweep), skel.csv
 scripts/pnr_sweep.py      multi-seed nextpnr sweep -> LC, BRAM, Fmax median/worst/best (JSON/CSV)
 scripts/report.py         append results.csv rows; scripts/check_results.py = CI gate
+scripts/progress.py       the scored core's history: docs/progress.csv -> docs/progress-{light,dark}.svg (the README chart)
 scripts/uart_test.py      host-side loopback test against uart_echo (or sloputron's echo)
 scripts/board_sweep.py    PLL clock sweep on the board: build at each clock, flash, check programs/stress.s
 scripts/t5_limits.py      T5: one placement per seed, clocks changed by patching the PLL bits; each placement's limit
