@@ -3,6 +3,7 @@
 
   scripts/progress.py add STEP [--note "..."]   append the current core row to docs/progress.csv
   scripts/progress.py plot                      redraw docs/progress-light.svg and -dark.svg
+  uv run --with resvg-py scripts/progress.py preview   render both to build/progress-*.png
 
 `add` reads the `core` rows of bench/bench.csv (cells, Fmax) and bench/score.csv (score), so
 run `bench/run.py core` and `bench/score.py` first. Its commit column is the current HEAD
@@ -12,7 +13,7 @@ change moves the scored core; rows that were committed earlier keep their real c
 `plot` draws three small hand-drawn-style panels (score, clock, cells), one point per row
 in commit order. No plotting library: plain SVG, the same output on every machine.
 """
-import argparse, csv, datetime, math, os, random, subprocess, sys
+import argparse, base64, csv, datetime, math, os, random, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSV = os.path.join(ROOT, "docs", "progress.csv")
@@ -46,8 +47,20 @@ def add(step, note):
 
 
 # ---- drawing --------------------------------------------------------------------------
-FONT = ("'xkcd Script', 'Humor Sans', 'Comic Neue', 'Comic Sans MS', 'Chalkboard SE', "
-        "'Segoe Print', cursive")
+# Comic Neue (SIL Open Font License, scripts/fonts/OFL.txt), cut down to ASCII, minus and
+# middle dot, is embedded in each SVG so the chart looks the same in every browser.
+FONT = "'Comic Neue', 'Comic Sans MS', 'Chalkboard SE', cursive"
+FONTS = os.path.join(ROOT, "scripts", "fonts")
+
+
+def font_face():
+    css = []
+    for weight, name in ((400, "Regular"), (700, "Bold")):
+        with open(os.path.join(FONTS, f"ComicNeue-{name}-subset.woff2"), "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        css.append(f"@font-face{{font-family:'Comic Neue';font-weight:{weight};"
+                   f"src:url(data:font/woff2;base64,{data}) format('woff2')}}")
+    return "<defs><style>" + "".join(css) + "</style></defs>"
 THEMES = {
     "light": dict(bg="#ffffff", edge="#d0d7de", fg="#24292f", muted="#57606a",
                   score="#e4572e", clock="#2e86ab", cells="#3a9d5d"),
@@ -58,7 +71,7 @@ W, H = 960, 340
 PW, PH, PTOP, PLEFT = 228, 170, 96, 58          # one panel's plot area
 
 
-def wobble(pts, rng, amp=1.3, step=5.0):
+def wobble(pts, rng, amp=1.7, step=5.0):
     """A hand-drawn polyline through pts: each segment cut into short pieces and pushed
     sideways by a smooth random offset."""
     out = []
@@ -101,7 +114,19 @@ def esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def panel(rows, x0, key, title, sub, kind, unit, th, rng, worst_key=None):
+def arrow(x, y, up, color, rng):
+    """A small hand-drawn arrow: up (higher is better) or down (lower is better)."""
+    y0, y1 = (y + 2, y - 15) if up else (y - 15, y + 2)
+    head = 1 if up else -1
+    return (f'<path d="{wobble([(x, y0), (x, y1)], rng, 0.6, 3)}" stroke="{color}" '
+            f'stroke-width="2.2" fill="none" stroke-linecap="round"/>'
+            f'<path d="M{x - 5},{y1 + 6 * head} L{x},{y1} L{x + 5},{y1 + 6 * head}" '
+            f'stroke="{color}" stroke-width="2.2" fill="none" stroke-linecap="round" '
+            f'stroke-linejoin="round"/>')
+
+
+def panel(rows, x0, key, title, sub, kind, unit, th, rng, worst_key=None, up=True):
+    c = th[kind]
     vals = [float(r[key]) for r in rows]
     allv = vals + ([float(r[worst_key]) for r in rows] if worst_key else [])
     lo, hi, step = nice_range(allv)
@@ -110,9 +135,10 @@ def panel(rows, x0, key, title, sub, kind, unit, th, rng, worst_key=None):
     xs = [left + 14 + (PW - 28) * (i / (n - 1) if n > 1 else 0.5) for i in range(n)]
     def y(v):
         return top + PH - (v - lo) / (hi - lo) * PH
-    c = th[kind]
     o = []
-    o.append(f'<text x="{x0 + 8}" y="62" font-size="19" fill="{th["fg"]}">{esc(title)}</text>')
+    o.append(arrow(x0 + 14, 62, up, c, rng))
+    o.append(f'<text x="{x0 + 28}" y="62" font-size="20" font-weight="700" '
+             f'fill="{th["fg"]}">{esc(title)}</text>')
     o.append(f'<text x="{x0 + 8}" y="80" font-size="12" fill="{th["muted"]}">{esc(sub)}</text>')
     # axes, drawn by hand, overshooting a little
     o.append(f'<path d="{wobble([(left - 3, top - 6), (left, top + PH + 3)], rng, 0.8)}" '
@@ -141,7 +167,8 @@ def panel(rows, x0, key, title, sub, kind, unit, th, rng, worst_key=None):
         w = [(xs[i], y(float(r[worst_key]))) for i, r in enumerate(rows)]
         o.append(f'<path d="{wobble(w, rng, 1.0)}" stroke="{c}" stroke-width="1.6" fill="none" '
                  f'stroke-dasharray="5 5" stroke-linecap="round" opacity="0.7"/>')
-        o.append(f'<text x="{w[-1][0] - 4:.1f}" y="{w[-1][1] + 16:.1f}" font-size="11" '
+        wy = max(p[1] for p in w[-2:])           # under the lower of the last two points
+        o.append(f'<text x="{w[-1][0] - 4:.1f}" y="{wy + 17:.1f}" font-size="11" '
                  f'text-anchor="end" fill="{th["muted"]}">worst seed</text>')
     pts = [(xs[i], y(vals[i])) for i in range(n)]
     o.append(f'<path d="{wobble(pts, rng)}" stroke="{c}" stroke-width="3" fill="none" '
@@ -152,11 +179,19 @@ def panel(rows, x0, key, title, sub, kind, unit, th, rng, worst_key=None):
     first, last = vals[0], vals[-1]
     pct = (last / first - 1) * 100
     show = (lambda v: f"{v:,.0f}") if kind != "clock" else (lambda v: f"{v:.1f}")
-    above = lambda py: py - 11 if py > top + 18 else py + 20
-    o.append(f'<text x="{pts[0][0] - 6:.1f}" y="{above(pts[0][1]):.1f}" font-size="13" '
+    rising = vals[-1] >= vals[0]
+    def side(p, below):
+        """y for a label at point p: below it or above it (away from the line)."""
+        return p[1] + 22 if below else p[1] - 11
+    # a rising line leaves its first point upwards and reaches its last from below, so the
+    # first label goes under the point and the last over it; a falling line the reverse.
+    # With the worst-seed line underneath, both go above.
+    first_below = rising and not worst_key
+    last_below = not rising and not worst_key
+    o.append(f'<text x="{pts[0][0] - 6:.1f}" y="{side(pts[0], first_below):.1f}" font-size="13" '
              f'fill="{th["fg"]}">{show(first)}</text>')
-    o.append(f'<text x="{pts[-1][0] + 6:.1f}" y="{above(pts[-1][1]):.1f}" font-size="14" '
-             f'text-anchor="end" fill="{c}" font-weight="bold">{show(last)}{unit} '
+    o.append(f'<text x="{pts[-1][0] + 6:.1f}" y="{side(pts[-1], last_below):.1f}" '
+             f'font-size="14" text-anchor="end" fill="{c}" font-weight="bold">{show(last)}{unit} '
              f'({"+" if pct >= 0 else "−"}{abs(pct):.0f}%)</text>')
     return "\n".join(o)
 
@@ -172,16 +207,17 @@ def plot():
         o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
              f'viewBox="0 0 {W} {H}" font-family="{FONT}" role="img" '
              f'aria-label="sloputron-1 progress: score, clock and cells of the scored core">',
+             font_face(),
              f'<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="12" fill="{th["bg"]}" '
              f'stroke="{th["edge"]}"/>',
-             f'<text x="24" y="34" font-size="22" fill="{th["fg"]}">sloputron-1: the scored '
-             f'core, step by step</text>']
-        specs = [("score", "Score ↑", "iterations/s per 1000 cells", "score", "", None),
-                 ("fmax_median", "Clock ↑", f"MHz, median of {'/'.join(seeds)} seeds",
-                  "clock", " MHz", "fmax_worst"),
-                 ("cells", "Logic cells ↓", "nextpnr, after placement", "cells", "", None)]
-        for i, (key, title, sub, kind, unit, wk) in enumerate(specs):
-            o.append(panel(rows, 16 + i * 314, key, title, sub, kind, unit, th, rng, wk))
+             f'<text x="24" y="36" font-size="23" font-weight="700" fill="{th["fg"]}">'
+             f'sloputron-1: the scored core, step by step</text>']
+        specs = [("score", "Score", "iterations/s per 1000 cells", "score", "", None, True),
+                 ("fmax_median", "Clock", f"MHz, median of {'/'.join(seeds)} seeds",
+                  "clock", " MHz", "fmax_worst", True),
+                 ("cells", "Logic cells", "nextpnr, after placement", "cells", "", None, False)]
+        for i, (key, title, sub, kind, unit, wk, up) in enumerate(specs):
+            o.append(panel(rows, 16 + i * 314, key, title, sub, kind, unit, th, rng, wk, up))
         o.append(f'<text x="{W - 20}" y="{H - 14}" font-size="11" text-anchor="end" '
                  f'fill="{th["muted"]}">OSS CAD Suite {", ".join(tools)} · one point per '
                  f'change · data: docs/progress.csv</text>')
@@ -192,6 +228,21 @@ def plot():
         print("wrote", os.path.relpath(path, ROOT))
 
 
+def preview():
+    """Render the SVGs to PNG with resvg, to look at them before committing. resvg reads
+    TTF, not the WOFF2 embedded in the SVG, so it gets the same cut-down font as TTF."""
+    import resvg_py
+    os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
+    fonts = [os.path.join(FONTS, f"ComicNeue-{w}-subset.ttf") for w in ("Regular", "Bold")]
+    for name in THEMES:
+        png = resvg_py.svg_to_bytes(svg_path=os.path.join(ROOT, "docs", f"progress-{name}.svg"),
+                                    zoom=1.5, font_files=fonts, skip_system_fonts=True)
+        out = os.path.join(ROOT, "build", f"progress-{name}.png")
+        with open(out, "wb") as f:
+            f.write(bytes(png))
+        print("wrote", os.path.relpath(out, ROOT))
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -199,11 +250,14 @@ def main():
     a.add_argument("step")
     a.add_argument("--note", default="")
     sub.add_parser("plot")
+    sub.add_parser("preview")
     args = p.parse_args()
     if args.cmd == "add":
         add(args.step, args.note)
-    else:
+    elif args.cmd == "plot":
         plot()
+    else:
+        preview()
 
 
 if __name__ == "__main__":
