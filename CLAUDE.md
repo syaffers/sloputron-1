@@ -70,7 +70,7 @@ rtl/core/                 the CPU core: f1_core.sv (D-006) and isa_pkg.sv (gener
 rtl/lib/                  shared RTL (uart_rx, uart_tx, stack_bram)
 isa/                      the ISA: isa.toml (single source), isa.py/asm.py (assembler), gen.py (spec doc + isa_pkg.sv + iss/isa_gen.h), iss.py (Python ISS of the board), test_isa.py
 iss/                      C99 ISS (iss.c, slp-iss CLI in main.c), DPI glue for lockstep (dpi.c), random_rom.py, test_iss.py
-programs/                 assembly programs: demo.s (banner + echo), stress.s (clock-sweep test); make assembles them to build/programs/*.hex
+programs/                 assembly programs: demo.s (banner + echo), stress.s (clock-sweep test), startup.s (start-up hold probe); make assembles them to build/programs/*.hex
 docs/isa/isa.md           the written ISA spec (generated; edit isa/isa.toml, then `make isa`)
 formal/                   T1 proofs (SymbiYosys): run.py (proofs, covers, planted leaks), t1_*.sv wrappers, f1_pair.svh (two copies), ice40_prims.v (from Yosys, gen_prims.py)
 sim/                      self-checking Verilator testbenches (print PASS or $fatal); lockstep_tb.sv = CPU vs ISS
@@ -79,7 +79,7 @@ docs/phase0/              baselines.md, bibliography.md, tricks.md, shortlist.md
 docs/phase1/bringup.md    board bring-up steps and checklist
 docs/phase2/              Phase 2 experiments (j1a_bram.md, primitives.md, skeletons.md)
 docs/phase3/              Phase 3: summary.md (outcome, lessons), benchmarks.md (D-002 kernels, ISA 1.0 study), board.md (the CPU on the iCEstick, PLL sweep), board_sweep.csv, verification.md (C ISS, lockstep)
-docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2c, board sweeps), board_sweep.csv, step2c_limits.csv
+docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2c, board sweeps), hold.md (step 2d), board_sweep.csv, step2c_limits.csv, hold_tests.csv
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
@@ -94,6 +94,7 @@ scripts/report.py         append results.csv rows; scripts/check_results.py = CI
 scripts/uart_test.py      host-side loopback test against uart_echo (or sloputron's echo)
 scripts/board_sweep.py    PLL clock sweep on the board: build at each clock, flash, check programs/stress.s
 scripts/t5_limits.py      T5: one placement per seed, clocks changed by patching the PLL bits; each placement's limit
+scripts/hold_test.py      step 2d: restart the board many times per start-up hold, check what each thread read first
 scripts/setup_*.sh        one-shot setup: setup_debian.sh (apt, udev, groups) / setup_macos.sh; both fetch the toolchain
 scripts/fetch_*.sh        pinned toolchain and baseline sources (into tools/ and ext/, gitignored)
 .github/workflows/ci.yml  lint, sim, bitstreams, 16-seed sweep, results.csv gate (linux-x86_64 + macOS arm64)
@@ -186,7 +187,10 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
        unchanged and leak L1 (K shared) is caught. Board, T5's method: limit median over 16
        placements 138 → 147 MHz (`docs/phase4/step2c_limits.csv`).
      - Critical paths now spread over the skip test into K, the ALU output and the harness.
-     - Next: start-up hold.
+     - 2d done (D-013, 2026-12-03, `docs/phase4/hold.md`): on the board the RAMs read wrong
+       for 1.33–2.67 µs after configuration (`scripts/hold_test.py`, `programs/startup.s`,
+       100–400 restarts per hold). The hold is now 64 clocks at 12 MHz (≥ 5.33 µs at any
+       clock; was 1,024): **271 LC, 105.4 / 101.4 MHz, score 70,375**; board 370 LC.
   3. Shorten the critical path (register read → adder → C → `pcm` write): keep C in 4
      flip-flops written a stage later; then the skip path; 8 threads only if needed.
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).

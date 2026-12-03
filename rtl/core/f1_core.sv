@@ -30,6 +30,9 @@
 // nothing (no PC, register or memory writes) until `run` has been high for STARTUP clocks.
 // Only instructions fetched after that are executed, so every thread starts cleanly at
 // PC 0. `run` is the PLL's lock signal when the clock comes from the PLL, else 1.
+// Measured on the board (2026-12-03, docs/phase4/hold.md): the RAMs read wrong for between
+// 1.33 and 2.67 us after configuration. The board's hold is at least 5.33 us (64 clocks at
+// 12 MHz, D-013).
 //
 // Retirement port (rvfi_*, after RISC-V's RVFI): in S3 every instruction that finishes
 // reports its thread, PC, word, next PC and carry, its register write and its data access.
@@ -45,7 +48,7 @@ module f1_core
 #(
     parameter int  N  = THREADS,
     parameter int  DA = DATA_BITS,
-    parameter int  STARTUP = 1024,              // clocks before the first instruction (a power of 2)
+    parameter int  STARTUP = 64,                // clocks before the first instruction (a power of 2)
     localparam int TB = $clog2(N)
 ) (
     input  wire           clk,
