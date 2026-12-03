@@ -43,11 +43,11 @@ VARIANTS = [
     ("f1x3",        "F1 4 threads + both", 1, 4, 0, "score", 3),
     ("f1x7",        "F1 4 threads + both + ld/st offset", 1, 4, 0, "score", 7),
     ("fit_f1x7",    "F1 4 threads + both + ld/st offset", 1, 4, 0, "fit", 7),
-    # Phase 4 (D-009): the CPU core itself, rtl/core/f1_core.sv, with the board's 1024-clock hold
+    # Phase 4 (D-009): the CPU core itself, rtl/core/f1_core.sv, with the board's start-up hold
     ("core",        "f1_core (ISA 1.0)", 0, 4, 0, "score", 7),
     ("fit_core",    "f1_core (ISA 1.0)", 0, 4, 0, "fit", 7),
 ]
-STARTUP = 1024      # f1_core's start-up hold, as on the board at 12 MHz
+STARTUP = 64        # f1_core's start-up hold, as on the board at 12 MHz (D-013; 1024 before)
 HARNESS = dict(score=dict(ROMA=11, DEPTH=256, DA=8), fit=dict(ROMA=9, DA=12))
 
 
@@ -91,7 +91,9 @@ def main():
     p.add_argument("--seeds", type=int, default=16)
     p.add_argument("--jobs", type=int, default=3)
     p.add_argument("--csv", default=os.path.join(ROOT, "bench", "bench.csv"))
+    p.add_argument("--startup", type=int, default=STARTUP, help="f1_core's hold, for trials")
     a = p.parse_args()
+    globals()["STARTUP"] = a.startup
 
     cols = ["name", "design", "harness", "threads", "lc", "brams", "luts", "carries", "ffs",
             "fmax_median", "fmax_worst", "seeds"]

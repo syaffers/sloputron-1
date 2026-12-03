@@ -16,7 +16,11 @@ module sloputron #(
     parameter int    PLL_DIVQ     = 0,
     parameter int    PLL_FILTER   = 0,
     /* verilator lint_on UNUSEDPARAM */
-    parameter string ROM          = "build/programs/demo.hex"
+    parameter string ROM          = "build/programs/demo.hex",
+    // The start-up hold (f1_core), in clocks, a power of 2: at least 5.33 us (64 clocks at
+    // 12 MHz). On the board the RAMs read wrong after 1.33 us and right after 2.67 us
+    // (docs/phase4/hold.md, D-013). scripts/hold_test.py sets it to measure.
+    parameter int    STARTUP      = 1 << $clog2((CLK_HZ + 187_499) / 187_500)
 ) (
     input  wire        clk,
     input  wire        uart_rx,
@@ -26,8 +30,6 @@ module sloputron #(
     import isa_pkg::*;
     localparam int RAM_WORDS    = 1024;
     localparam int CLKS_PER_BIT = (CLK_HZ + 57_600) / 115_200;        // 104 at 12 MHz
-    // The start-up hold (f1_core) lasts at least the 85 us that was tested at 12 MHz.
-    localparam int STARTUP      = 1 << $clog2((CLK_HZ + 11_999_999) / 12_000_000 * 1024);
 
     // ---- clock: the oscillator, or the PLL (the core waits for the PLL to lock) -----------
     wire cclk, lock;

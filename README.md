@@ -18,8 +18,8 @@ pinned open-source toolchain (OSS CAD Suite 2026-11-01).
 ## Where it stands
 | | Cells | Clock (nextpnr, 16 seeds, median / worst) |
 |---|---:|---|
-| The core, as scored (score **69,356**: iterations/s per 1000 cells, D-002 kernels) | 276 | 105.8 / 101.9 MHz |
-| The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 375 of 1,280 | 97.2 / 93.5 MHz |
+| The core, as scored (score **70,375**: iterations/s per 1000 cells, D-002 kernels) | 271 | 105.4 / 101.4 MHz |
+| The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 370 of 1,280 | 98.9 / 93.2 MHz |
 
 Phase 4 (in progress) took the core from 374 cells and a score of 46,175
 (`docs/phase4/alu.md`).
@@ -41,6 +41,9 @@ more Phase 4 tuning ([plan](docs/phase4/plan.md)).
 - Phase 4 step 2c, a per-thread skip flag instead of PC+2 (D-012): 25 cells fewer, score
   +13.3%, board limit median 138 → 147 MHz. Parked until T1 could prove it leaks nothing
   between threads; it passes the proofs unchanged ([details](docs/phase4/alu.md)).
+- Phase 4 step 2d (D-013): measured on the board, the block RAMs read wrong for 1.33–2.67 µs
+  after configuration. The start-up hold went from 85 to 5.3 µs: 5 cells fewer, score
+  70,375 ([details](docs/phase4/hold.md)).
 - T1, timing isolation: done.
 - T5, does nextpnr's clock predict the chip: done. 16 placements of one design run up to
   127.5–150 MHz on the board, 1.35–1.62× nextpnr's figure. nextpnr ranks them only weakly

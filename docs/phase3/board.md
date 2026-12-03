@@ -65,7 +65,9 @@ had passed.
   instructions fetched after the hold. That is 85 µs at 12 MHz and about 11 µs at 90 MHz.
   It costs **19 cells**: 442 → 461.
 - **What was not measured:** how long the RAMs actually need. Reports put it at a few
-  microseconds, and the hold is far longer.
+  microseconds, and the hold is far longer. **Measured in Phase 4 (2026-12-03,
+  `docs/phase4/hold.md`):** between 1.33 and 2.67 µs; the hold is now 64 clocks at 12 MHz
+  (D-013).
 
 The testbench does not model this behaviour, so only the board can check it.
 
