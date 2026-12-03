@@ -44,6 +44,8 @@ more Phase 4 tuning ([plan](docs/phase4/plan.md)).
 - Phase 4 step 2d (D-013): measured on the board, the block RAMs read wrong for 1.33–2.67 µs
   after configuration. The start-up hold went from 85 to 5.3 µs: 5 cells fewer, score
   70,375 ([details](docs/phase4/hold.md)).
+- Phase 4 step 2e: the load/store offset is kept. It costs 7 cells, but without it sort is
+  12% slower; net about −0.7% (estimate, [D-008](docs/decisions/D-008-isa-1.0.md)).
 - T1, timing isolation: done.
 - T5, does nextpnr's clock predict the chip: done. 16 placements of one design run up to
   127.5–150 MHz on the board, 1.35–1.62× nextpnr's figure. nextpnr ranks them only weakly
