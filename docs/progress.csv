@@ -8,3 +8,4 @@ date,commit,step,cells,fmax_median,fmax_worst,score,seeds,toolchain,platform,mar
 2026-11-27,610f934,2b,301,101.83,97.39,61215,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"operand = rs or one constant register"
 2026-12-02,cb64c82,2c,276,105.79,101.9,69356,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"per-thread skip flag instead of PC+2 (D-012)"
 2026-12-03,0f8bc16,2d,271,105.4,101.43,70375,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"start-up hold measured, 1024 -> 64 clocks (D-013)"
+2026-12-03,19f6826+,3a,274,111.45,106.22,73600,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,the ALU sum passes one LUT; shift chosen beside the adder (shr = v & (rd + ~rd))

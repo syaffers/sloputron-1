@@ -18,12 +18,12 @@ pinned open-source toolchain (OSS CAD Suite 2026-11-01).
 ## Where it stands
 | | Cells | Clock (nextpnr, 16 seeds, median / worst) |
 |---|---:|---|
-| The core, as scored (score **70,375**: iterations/s per 1000 cells, D-002 kernels) | 271 | 105.4 / 101.4 MHz |
-| The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 370 of 1,280 | 98.9 / 93.2 MHz |
+| The core, as scored (score **73,600**: iterations/s per 1000 cells, D-002 kernels) | 274 | 111.5 / 106.2 MHz |
+| The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 372 of 1,280 | 99.9 / 91.4 MHz |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/progress-core-dark.svg">
-  <img alt="The scored core, every change since Phase 3: score 33,264 to 70,375, clock 74.0 to 105.4 MHz, cells 330 to 271, with dashed lines at the ISA and measurement changes" src="docs/progress-core-light.svg">
+  <img alt="The scored core, every change since Phase 3: score 33,264 to 73,600, clock 74.0 to 111.5 MHz, cells 330 to 274, with dashed lines at the ISA and measurement changes" src="docs/progress-core-light.svg">
 </picture>
 
 Every change that moved the scored core, in commit order ([data](docs/progress.csv)). A
@@ -38,7 +38,7 @@ dashed line means the points on either side are not like for like:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/progress-board-dark.svg">
-  <img alt="The whole CPU on the board: measured clock limit 114 to 147 MHz, cells 461 to 370" src="docs/progress-board-light.svg">
+  <img alt="The whole CPU on the board: measured clock limit 114 to 154.5 MHz, cells 461 to 372" src="docs/progress-board-light.svg">
 </picture>
 
 The clock is measured on the chip with the PLL ([data](docs/progress_board.csv)). Until
@@ -50,8 +50,8 @@ Phase 4 (in progress) took the core from 374 cells and a score of 46,175
 (`docs/phase4/alu.md`).
 
 - **On the board** it prints a banner and echoes bytes over the UART. With the PLL it runs
-  a self-checking stress test correctly up to 147 MHz (median over 16 placements; 126–162)
-  ([step 2c](docs/phase4/alu.md), method from [T5](docs/research/t5_timing.md)).
+  a self-checking stress test correctly up to 154.5 MHz (median over 16 placements;
+  132–171) ([step 3a](docs/phase4/alu.md), method from [T5](docs/research/t5_timing.md)).
 - **Verification:** a C instruction-set simulator checks every instruction the RTL
   finishes, in lockstep, on test programs and random ones.
 - **Proven timing isolation** ([T1](docs/research/t1_theorem.md)): on the RTL, by
@@ -71,6 +71,9 @@ more Phase 4 tuning ([plan](docs/phase4/plan.md)).
   70,375 ([details](docs/phase4/hold.md)).
 - Phase 4 step 2e: the load/store offset is kept. It costs 7 cells, but without it sort is
   12% slower; net about −0.7% (estimate, [D-008](docs/decisions/D-008-isa-1.0.md)).
+- Phase 4 step 3a: the ALU's sum now passes one LUT instead of two before its register.
+  3 cells more, clock +5.7%, score 73,600 (+4.6%); board limit median 147 → 154.5 MHz
+  ([details](docs/phase4/alu.md)).
 - T1, timing isolation: done.
 - T5, does nextpnr's clock predict the chip: done. 16 placements of one design run up to
   127.5–150 MHz on the board, 1.35–1.62× nextpnr's figure. nextpnr ranks them only weakly

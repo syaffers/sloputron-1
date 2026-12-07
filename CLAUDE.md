@@ -87,7 +87,7 @@ docs/phase0/              baselines.md, bibliography.md, tricks.md, shortlist.md
 docs/phase1/bringup.md    board bring-up steps and checklist
 docs/phase2/              Phase 2 experiments (j1a_bram.md, primitives.md, skeletons.md)
 docs/phase3/              Phase 3: summary.md (outcome, lessons), benchmarks.md (D-002 kernels, ISA 1.0 study), board.md (the CPU on the iCEstick, PLL sweep), board_sweep.csv, verification.md (C ISS, lockstep)
-docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2c, board sweeps), hold.md (step 2d), board_sweep.csv, step2c_limits.csv, hold_tests.csv
+docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2c and 3a, board sweeps), hold.md (step 2d), board_sweep.csv, step2c_limits.csv, step3a_limits.csv, hold_tests.csv
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
@@ -202,8 +202,16 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
        clock; was 1,024): **271 LC, 105.4 / 101.4 MHz, score 70,375**; board 370 LC.
      - 2e done (2026-12-03): the load/store offset is kept (7 cells; without it sort is 12%
        slower, net about −0.7%, estimate). ISA 1.0 unchanged; note in D-008.
-  3. Shorten the critical path (register read → adder → C → `pcm` write): keep C in 4
-     flip-flops written a stage later; then the skip path; 8 threads only if needed.
+  3. Shorten the critical path (`alu.md`, "Step 3a"). By step 2d the add itself was the
+     slowest path in 14 of 16 seeds, not C → `pcm`; the plan was reordered.
+     - 3a done (2026-12-03): the sum passes one LUT, not two (the shift choice moves before
+       the last LUT; `shr` = v & (rd + ~rd)): **274 LC, 111.5 / 106.2 MHz, score 73,600**
+       (+4.6%); board 372 LC. Proofs pass, all 8 leaks caught. Board, T5's method: limit
+       median 147 → 154.5 MHz (`docs/phase4/step3a_limits.csv`).
+     - Now limiting: C → `pcm` (10 seeds) and the harness's LED decode (6). Timing probe:
+       C in 4 flip-flops gives +9.3% median clock for 9 cells (estimate +5.8% score).
+     - 3b (owner, 2026-12-03, D-014): C in 4 flip-flops written in S3. Then the skip path;
+       8 threads only if needed.
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).
   - **T5 is done** (`t5_timing.md`, `scripts/t5_limits.py`):
     - in 14 of 34 earlier board builds, nextpnr's figure came from the UART receiver's
