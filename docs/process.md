@@ -55,6 +55,22 @@ differ by 0.5% and worst seeds by 3.5%. Rows made on a Mac are valid. Tables
 that compare designs (Phase 3 and 7) use **linux-x86_64** numbers, which is what CI runs,
 so every design is compared on one platform.
 
+**The CPU design does differ between linux-aarch64 and linux-x86_64** (2026-12-07). The
+small designs above match exactly, but `sloputron` does not: its 16-seed median differs by
+up to 5% between platforms, either way, with identical cells.
+
+| `sloputron` | linux-aarch64 (here) | linux-x86_64 (CI) | darwin-arm64 (CI) |
+|---|---:|---:|---:|
+| 401 cells (step 2b) | 97.74 | 96.60 | 98.22 |
+| 375 cells (step 2c) | 97.18 | 98.22 | 96.59 |
+| 370 cells (step 2d) | 98.90 | 97.12 | 97.62 |
+| 372 cells (step 3a) | 99.90 | 94.61 | 95.97 |
+
+When CI's measurement falls outside the 3% cross-platform tolerance, add CI's own figures
+as rows for its platforms (copied from the job log, the CI run named in the note). Each
+platform is then compared with its own row at 1%, and CI reproduces it exactly. Do not
+widen the tolerance.
+
 The linux-arm64 OSS CAD Suite build has no GHDL plugin, so the Leros baseline (VHDL) can't be
 rebuilt on linux-aarch64. Every other baseline builds there.
 
