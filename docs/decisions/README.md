@@ -18,3 +18,4 @@ choice, decision, and consequences. New records get the next number.
 | D-011 | 2026-12-02 | [Take up research thread T7: let a search design the ISA](D-011-research-t7-isa-search.md) | accepted (research only; adoption is a separate decision) |
 | D-012 | 2026-12-02 | [Phase 4 step 2c: a per-thread skip flag instead of PC+2](D-012-skip-flag.md) | accepted |
 | D-013 | 2026-12-03 | [Phase 4 step 2d: a start-up hold of 5.33 µs, measured](D-013-startup-hold.md) | accepted |
+| D-014 | 2026-12-03 | [Phase 4 step 3b: the carry flag leaves `pcm` (one flip-flop)](D-014-carry-flip-flops.md) | accepted |

@@ -214,7 +214,7 @@ weak:
 | leak | built as | must break |
 |---|---|---|
 | L1 | the skip flag K of step 2c (D-012), done wrongly: one flip-flop shared by all threads, not a bit beside each PC in `pcm` | Theorem 3 |
-| L2 | the carry flag in one flip-flop instead of beside each PC in `pcm` | Theorem 3 |
+| L2 | the carry flag in one flip-flop instead of beside each PC in `pcm`. **Rewritten in step 3b** (D-014), when one flip-flop became the design: S0 reads C a clock early, from S3, which is another thread's | Theorem 3 |
 | L3 | register-file aliasing: thread j+1's writes to r15 land in thread j's r15 (j is the thread Theorem 3 watches) | Theorem 3 |
 | L4 | a data-dependent stall: `th` waits one clock after any load from I/O | Theorems 1 and 3 |
 | L7 | data-dependent retirement: an instruction is dropped (g0 cleared) when a load is in S2 | Theorem 1(b) |
@@ -273,7 +273,7 @@ Theorem 3's leaks are run against each of the four threads (24 runs in all, 76�
 | leak | theorem | result |
 |---|---|---|
 | L1 shared skip flag (step 2c done wrongly) | 3, j = 0 / 1 / 2 / 3 | **caught** for every j: `C1_record` fails at clock 23 / 24 / 25 / 26. Re-run on the step 2c core (2026-12-02), where L1 shares the real K: `C2_iaddr` at clock 20 / 21 / 22 / 23 |
-| L2 one shared carry flip-flop | 3, every j | **caught:** `C1_record`, clocks 23–26 |
+| L2 one shared carry flip-flop | 3, every j | **caught:** `C1_record`, clocks 23–26. Step 3b version (C read a clock early): caught, `C1_record`, clocks 5–8, in the start-up hold's invalid records; leaking only after the hold, caught at clocks 20–23 |
 | L3 thread j+1's r15 writes alias thread j's | 3, every j | **caught:** `C2_data`, clocks 22–25 |
 | L4 data-dependent stall | 1 | **caught:** `T1a_thread_b`, clock 23 |
 | L4 the same | 3, every j | **caught:** `C2_data` (j = 0) or `C2_iaddr` (j = 1–3), clocks 21–23 |
@@ -281,6 +281,20 @@ Theorem 3's leaks are run against each of the four threads (24 runs in all, 76�
 | L6 another thread's store bumps the next PC | 2 | **caught:** `T2a_next`, clock 25 |
 | L7 an instruction dropped on a load | 1 | **caught:** `T1b_same_valid`, clock 23 |
 | L8 PC written during the hold | 2 | **caught:** `T2b_first`, clock 20 |
+
+**Step 3b (D-014, 2026-12-07): C left `pcm`.** It was first built as 4 flip-flops, one per
+thread, with L2 rewritten as "S3 writes every thread's bit". That L2 was **not caught**, on
+any thread, and it was not a leak: every instruction passes C on, so a thread's C reaches
+the flip-flop in its S3 and goes back to the same thread's S0 one clock later, with no
+other thread in between. The design now has that one flip-flop (`cfx`). For Theorem 3:
+- C is no longer a BRAM word, so it is not among thread j's own words. Like every
+  flip-flop it starts at its configured value, 0, in both runs. The other threads' C
+  differs as soon as they run an instruction that sets it, and the vacuity cover requires
+  it: `cfx` must differ between A and B on thread j + 3's S0 clock.
+- A helper invariant, proven like the others: on thread j's S0 clock, `cfx` is equal in A
+  and B.
+- Theorems 1–3 are proven again, every cover reached, all 8 leaks caught (`alu.md`,
+  "Step 3b").
 
 **Theorem 1 is proven in a stronger form than stated.** Two copies of the core share only
 the clock and `run`. Everything else is free in each copy: every instruction, every loaded

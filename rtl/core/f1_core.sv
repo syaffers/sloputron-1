@@ -1,9 +1,10 @@
 // sloputron-1 CPU core (D-006): F1, a barrel processor running the sloputron-1 ISA
 // (docs/isa/isa.md; decode constants from isa_pkg, generated from isa/isa.toml).
 //
-// N threads take turns one clock each. Each thread's PC, skip flag and carry flag and its
-// 16 registers live in BRAM. Nothing per thread is kept in flip-flops.
-//   pcm  N x 13      {K, C, PC} per thread, read one cycle ahead (1 BRAM)
+// N threads take turns one clock each. Each thread's PC, skip flag and 16 registers live in
+// BRAM; its carry flag travels with it through the pipeline (step 3b, D-014).
+//   pcm  N x 12      {K, PC} per thread, read one cycle ahead (1 BRAM)
+//   cfx  N-3 bits    C between a thread's S3 and its next S0, flip-flops (1 at N = 4)
 //   rfa  N*16 x 16   register file, read port for rd (1 BRAM)
 //   rfb  N*16 x 16   the same registers again, read port for rs (1 BRAM, writes duplicated)
 // At configuration every thread starts at PC 0 with K = C = 0, and r15 = its thread number.
@@ -11,16 +12,24 @@
 // Skip flag K (Phase 4 step 2c, D-012): a skip that is taken does not choose PC+2 in S2.
 // It writes PC+1 with K = 1, and the thread's next fetch adds K: it runs from PC+1+1.
 // The skip test then feeds one BRAM data bit instead of the next-PC choice. K is per
-// thread, beside C, so no thread can see another's (T1, Theorem 3; formal/run.py leak L1
-// is the shared version).
+// thread, beside its PC in pcm, so no thread can see another's (T1, Theorem 3;
+// formal/run.py leak L1 is the shared version).
+//
+// Carry flag C in the pipeline (Phase 4 step 3b, D-014): the adder's carry out used to go
+// into pcm in S2, through 1.6 ns of routing into the BRAM, on the core's slowest path. Now
+// C travels with its thread: every instruction passes C on (the new one, or the old one
+// unchanged), S2 registers it (cf3), and one flip-flop (cfx) holds it from the thread's S3
+// to its next S0, one clock later (N - 3 clocks with N threads). No other thread reads it
+// in between, so one flip-flop serves all 4 threads (T1, Theorem 3; formal/run.py leak L2
+// reads it a clock early, which is another thread's C).
 //
 // Pipeline, thread t (one stage per clock; the 4 threads occupy the 4 stages):
-//   S0  {K, C, PC} arrives from pcm -> program ROM read at PC+K; PC+K+1 computed
-//   S1  instruction arrives -> register reads, decode; bcc/bcs resolved (C came with the PC)
+//   S0  {K, PC} arrives from pcm -> program ROM read at PC+K; PC+K+1 computed; C read
+//   S1  instruction arrives -> register reads, decode; bcc/bcs resolved
 //       (rfb reads rd instead of rs for shl, which the ALU does as rd + rd)
 //   S2  operands arrive -> ALU, carry flag, skip condition, data access at rs + k; the
-//       next {K, C, PC} is written back to pcm
-//   S3  register write (ALU result, or the loaded word)
+//       next {K, PC} is written back to pcm; C is registered
+//   S3  register write (ALU result, or the loaded word); C written to the thread's bit
 // The PC is written at the end of S2 and read for the thread's next turn N-1 cycles after
 // S0, so N >= 4. A thread's next instruction starts after its previous one has finished:
 // no forwarding, interlocks or branch penalty.
@@ -77,9 +86,11 @@ module f1_core
     output wire  [15:0]   rvfi_mem_rdata,
     output wire  [15:0]   rvfi_mem_wdata
 );
-    (* ram_style = "block", no_rw_check *) logic [12:0] pcm [N];      // {K, C, PC}
+    (* ram_style = "block", no_rw_check *) logic [11:0] pcm [N];      // {K, PC}
     (* ram_style = "block", no_rw_check *) logic [15:0] rfa [N * 16];
     (* ram_style = "block", no_rw_check *) logic [15:0] rfb [N * 16];
+    localparam int CD = N - 3;                      // clocks from a thread's S3 to its next S0
+    logic [CD-1:0] cfx = '0;                        // C on its way back to S0
     initial for (int k = 0; k < N; k++) begin
         pcm[k] = '0;
         rfa[k * 16 + 15] = 16'(k);
@@ -101,19 +112,19 @@ module f1_core
 
     logic [TB-1:0] th = '0;
     wire  [TB-1:0] thn = th + 1'b1;
-    logic [12:0]   q;                               // pcm[th] (BRAM output register)
+    logic [11:0]   q;                               // pcm[th] (BRAM output register)
 
     // ---- S0 ---------------------------------------------------------------------------
     logic [TB-1:0] th1;
     logic [10:0]   pc1;                             // this instruction's PC + 1
     logic          cf1;
-    wire  [10:0]   pc0 = q[10:0] + 11'(q[12]);      // this instruction's PC: PC + K
+    wire  [10:0]   pc0 = q[10:0] + 11'(q[11]);      // this instruction's PC: PC + K
     always_ff @(posedge clk) begin
         q   <= pcm[thn];
         th  <= thn;
         th1 <= th;
-        pc1 <= q[10:0] + {9'd0, q[12], !q[12]};     // PC + K + 1
-        cf1 <= q[11];
+        pc1 <= q[10:0] + {9'd0, q[11], !q[11]};     // PC + K + 1
+        cf1 <= cfx[CD-1];                           // this thread's C, from its last S3
     end
     assign iaddr = pc0;
 
@@ -191,7 +202,7 @@ module f1_core
     wire        skn = sk2 & c;                       // K: skip the next instruction
     wire [10:0] pcn = jmp2 ? im2[10:0] : jal2 ? xs[10:0] : pc12;
     wire        cfn = setc2 ? co : shr2 ? xd[0] : cf2;
-    always_ff @(posedge clk) if (g2) pcm[th2] <= {skn, cfn, pcn};
+    always_ff @(posedge clk) if (g2) pcm[th2] <= {skn, pcn};
 
     wire [DA-1:0] ea = xs[DA-1:0] + DA'(off2);       // rs + k
     assign daddr = ea;
@@ -203,10 +214,11 @@ module f1_core
     // ---- S3: register write -----------------------------------------------------------
     logic [TB-1:0] th3;
     logic [15:0]   y3;
-    logic          we3, ld3;
+    logic          we3, ld3, cf3;
     logic [3:0]    rd3;
     always_ff @(posedge clk) begin
         th3 <= th2;
+        cf3 <= cfn;
         y3  <= y;
         we3 <= we2;
         ld3 <= ld2;
@@ -217,7 +229,7 @@ module f1_core
     // ---- retirement port (verification only) --------------------------------------------
     logic [10:0]   pcx1, pcx2, pcx3, pcn3;
     logic [15:0]   insn2, insn3, xd3;
-    logic          c3, st3;
+    logic          st3;
     logic [DA-1:0] ea3;
     always_ff @(posedge clk) begin
         pcx1  <= pc0;
@@ -226,7 +238,6 @@ module f1_core
         pcx3  <= pcx2;
         insn3 <= insn2;
         pcn3  <= pcn + 11'(skn);                    // the PC the thread runs next
-        c3    <= cfn;
         st3   <= st2;
         ea3   <= ea;
         xd3   <= xd;
@@ -236,7 +247,7 @@ module f1_core
     assign rvfi_pc        = pcx3;
     assign rvfi_insn      = insn3;
     assign rvfi_pc_next   = pcn3;
-    assign rvfi_c         = c3;
+    assign rvfi_c         = cf3;
     assign rvfi_rd_we     = we3;
     assign rvfi_rd        = rd3;
     assign rvfi_rd_wdata  = wd;
@@ -245,6 +256,7 @@ module f1_core
     assign rvfi_mem_addr  = ea3;
     assign rvfi_mem_rdata = drd;
     assign rvfi_mem_wdata = xd3;
+    always_ff @(posedge clk) if (g3) cfx <= CD'({cfx, cf3});
     always_ff @(posedge clk) if (we3 & g3) begin
         rfa[{th3, rd3}] <= wd;
         rfb[{th3, rd3}] <= wd;

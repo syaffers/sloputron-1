@@ -13,3 +13,5 @@ date,commit,step,metric,value,method,marker,note
 2026-12-02,cb64c82,2c,limit_mhz,147,"median over 16 placements, each run to its own limit, 3 rounds (T5)",,"docs/phase4/alu.md; range 126-162 MHz"
 2026-12-03,19f6826+,3a,cells,372,"nextpnr after placement, 16 seeds (results.csv)",,"Phase 4 step 3a"
 2026-12-03,19f6826+,3a,limit_mhz,154.5,"median over 16 placements, each run to its own limit, 3 rounds (T5)",,"docs/phase4/alu.md; range 132-171 MHz"
+2026-12-07,aac3a99+,3b,cells,374,"nextpnr after placement, 16 seeds (results.csv)",,"Phase 4 step 3b"
+2026-12-07,aac3a99+,3b,limit_mhz,150,"median over 16 placements, each run to its own limit, 3 rounds (T5)",,"docs/phase4/alu.md; range 138-165 MHz"
