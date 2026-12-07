@@ -71,6 +71,29 @@ as rows for its platforms (copied from the job log, the CI run named in the note
 platform is then compared with its own row at 1%, and CI reproduces it exactly. Do not
 widen the tolerance.
 
+**Every Phase 4 step, on three platforms** (2026-12-07, workflow `core-platforms`, run
+47832100058; [`docs/phase4/core_platforms.csv`](phase4/core_platforms.csv)). The scored core
+(`bench/run.py core`, 16 seeds, same toolchain) measured at each step's own commit:
+
+| step | linux-aarch64 | linux-x86_64 | darwin-arm64 |
+|---|---:|---:|---:|
+| base | 46,175 | 45,720 | 46,388 |
+| 2a | 54,208 (+17.4%) | 53,471 (+17.0%) | 53,471 (+15.3%) |
+| 2b | 61,215 (+12.9%) | 61,744 (+15.5%) | 61,215 (+14.5%) |
+| 2c | 69,356 (+13.3%) | 69,382 (+12.4%) | 69,854 (+14.1%) |
+| 2d | 70,375 (+1.5%) | 71,590 (+3.2%) | 70,949 (+1.6%) |
+| 3a | 73,600 (+4.6%) | 73,600 (+2.8%) | 72,576 (+2.3%) |
+| 3b | 80,467 (+9.3%) | 80,467 (+9.3%) | 78,552 (+8.2%) |
+| base → 3b | ×1.74 | ×1.76 | ×1.69 |
+
+- GitHub's linux-aarch64 runner reproduced `docs/progress.csv` exactly at every step:
+  cells, median and worst Fmax, score. The measurements are repeatable on another machine.
+- Every step gains on every platform. Cells are identical; only Fmax moves, by at most
+  2.4% for one step's median (3b, darwin-arm64), so a step's gain can differ by a few
+  points between platforms. The smallest step, 2d (+1.5–3.2%), is mostly its 5 cells.
+- Only gains well above that spread are firm on one platform's figure. Below about 3%,
+  check the other platforms before calling it a gain.
+
 The linux-arm64 OSS CAD Suite build has no GHDL plugin, so the Leros baseline (VHDL) can't be
 rebuilt on linux-aarch64. Every other baseline builds there.
 
