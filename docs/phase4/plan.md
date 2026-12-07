@@ -89,22 +89,25 @@ These are hypotheses to test in the order step 1 gives, each as a variant of `f1
 beyond the noise.
 
 ## Step 3 — Shorten the critical path
-The slowest path today runs from a register-file read, through the 16-bit adder and the
-carry-flag logic, into the PC/flag BRAM write (`pcm`). The board build of 2026-11-25
-confirms it ends at `pcm` WDATA.
+When this plan was written, the slowest path ran from a register-file read, through the
+16-bit adder and the carry-flag logic, into the PC/flag BRAM write (`pcm`). Steps 2b and 2c
+moved it: by step 2d the add itself, ending at the result register, was the slowest path in
+14 of 16 seeds (`alu.md`, "Step 3a"). The ideas were reordered on 2026-12-03.
 
 | | Idea | What it changes | Estimate |
 |---|---|---|---|
-| a | **Keep C in 4 flip-flops, written one stage later** | The carry out is registered at the end of S2 and written into the thread's flag in S3. The thread's next instruction first needs C in its own S1, 2 clocks later, so there is no hazard. `pcm` then holds only the PC, and the adder no longer feeds a BRAM write. | +5–15% Fmax for about 6–8 cells |
-| b | **The next limit, probably the skip test** | After (a), the slowest path is likely rd == 0 → skip → next PC → `pcm`. Options: resolve skips one stage later, which needs a 5th pipeline stage, so 5 or more threads; or cheaper zero-detect logic. Step 2c shortened it: the skip test now feeds only the flag K. | depends on (a) |
-| c | **8 threads and a 5th stage** | Only if (a) and (b) are not enough. Phase 3 measured 8 threads at +13 cells and no faster, but that was without splitting any path. One program would run at an eighth of the clock instead of a quarter. The score counts all copies, so this does not lower it. | unknown |
+| a | **The sum through one LUT** (added 2026-12-03) | The shift choice moves before the last LUT and reads only the register; `shr` becomes v & (rd + ~rd). **Done:** 274 cells, 111.5 / 106.2 MHz, score 73,600 (+4.6%); board limit median 147 → 154.5 MHz (`alu.md`). | — |
+| b | **Keep C in 4 flip-flops, written one stage later** (was a) | The carry out is registered at the end of S2 and written into the thread's flag in S3. The thread's next instruction first needs C at the end of its next S0, a clock after that write, so there is no hazard. `pcm` then holds only {K, PC}, and the adder no longer feeds a BRAM write. **Accepted by the owner, 2026-12-03** (D-014). | timing probe: +9.3% median clock for 9 cells, score about +5.8% (estimate) |
+| c | **The next limit, probably the skip test** (was b) | Options: resolve skips one stage later, which needs a 5th pipeline stage, so 5 or more threads; or cheaper zero-detect logic. Step 2c shortened it: the skip test now feeds only the flag K. | depends on (b) |
+| d | **8 threads and a 5th stage** (was c) | Only if (b) and (c) are not enough. Phase 3 measured 8 threads at +13 cells and no faster, but that was without splitting any path. One program would run at an eighth of the clock instead of a quarter. The score counts all copies, so this does not lower it. | unknown |
+| — | The harness's LED decode (probe P2, `alu.md`) | Registering the harness's LED write gains nothing while C → `pcm` is the limit. A harness change; not pursued. | — |
 
 **Owner decisions:**
-- **(a) keeps 4 bits of state in flip-flops,** a small exception to "state belongs in
-  BRAM";
-- **(c) halves the speed of a single program.**
+- **(b) keeps 4 bits of state in flip-flops,** a small exception to "state belongs in
+  BRAM": accepted 2026-12-03;
+- **(d) halves the speed of a single program.**
 
-Both would get decision records.
+Both get decision records.
 
 ## Alongside (small, any time)
 - **Program loading with `icebram`:** swap the ROM contents in a built bitstream, in about

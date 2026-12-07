@@ -1,8 +1,8 @@
-# Phase 4 steps 2a–2c — The ALU result path, its operand and the skip flag
+# Phase 4 steps 2a–2c and 3a — The ALU result path, its operand, the skip flag, and the sum through one LUT
 
-**Measured 2026-11-27 (2a, 2b) and 2026-12-02 (2c)** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
+**Measured 2026-11-27 (2a, 2b), 2026-12-02 (2c) and 2026-12-03 (3a)** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
 (slang) and nextpnr-ice40 0.11.1-85-ga2c64799. Standard harness, score sizes, the board's
-1,024-clock start-up hold (`bench/run.py core`, `bench/score.py`).
+1,024-clock start-up hold (64 from step 2d, D-013) (`bench/run.py core`, `bench/score.py`).
 
 ## Result
 
@@ -16,6 +16,9 @@
 | step 2b, unrolled kernels (x15) | 301 | same build | 94,116 |
 | **step 2c: the skip flag (D-012)** | **276** | **105.8 / 101.9 MHz (16 seeds)** | **69,356** |
 | step 2c, unrolled kernels (x15) | 276 | same build | 106,633 |
+| step 2d: the start-up hold (D-013, `hold.md`) | 271 | 105.4 / 101.4 MHz (16 seeds) | 70,375 |
+| **step 3a: the sum through one LUT** | **274** | **111.5 / 106.2 MHz (16 seeds)** | **73,600** |
+| step 3a, unrolled kernels (x15) | 274 | same build | 113,158 |
 
 Steps 2a and 2b together: 73 cells fewer (−20%), the clock 6.7% higher, and the score
 +32.6% against the baseline (+25.5% against the Phase 3 figure, 48,768). In the fit
@@ -222,3 +225,100 @@ Run 2026-12-02 on the same iCEstick.
   150 MHz and passed above it. None repeated in rounds 2 and 3; the median of 3 rounds
   removes them. In 99 failing points: 90 wrong answers, 4 silent, 5 hangs.
 - Caveats as in T5: one board, room temperature, 4 s per point.
+
+## Step 3a — The sum through one LUT
+
+**Measured 2026-12-03**, same toolchain, the board's 64-clock start-up hold (D-013).
+
+**What limited the clock.** Plan step 3 assumed the slowest path ran from the adder through
+C into `pcm`. Steps 2b and 2c changed that. In the step 2d core (271 cells, 105.4 MHz),
+nextpnr's slowest path in 14 of 16 seeds was the add itself, ending at the result register:
+
+> register read (2.15 ns, then 1.59 ns of routing) → operand LUT → 16-bit carry chain →
+> sum LUT → **logic LUT → shift LUT** → result register. 9.49 ns in the median seed.
+
+The other 2 seeds ended at the harness's LED register (see below). C → `pcm` was the
+slowest in none.
+
+**The change.** After step 2a, every result bit passed two LUTs after the adder: the logic
+LUT (a, x & a, x | a, x ^ a) and then the shift LUT (shr ? x >> 1 : that). Now:
+- the shift LUT comes first and reads only the register: v = shr ? x >> 1 : x. It is ready
+  long before the sum;
+- the logic LUT is last: y = a, v & a, v | a or v ^ a. The sum passes one LUT, not two;
+- `shr` becomes "v and all ones". For a shift both register ports now read rd (`shl` already
+  did), so the adder makes rd + ~rd = 0xFFFF, and v & 0xFFFF = rd >> 1;
+- the bit that `rcr` shifts into bit 15 gets its own flip-flop (`sin2`), because the adder's
+  carry-in must now be 0.
+
+The LUT count per bit is unchanged (3). A first try made `shr` "v | 0" by clearing `im2`;
+that put an instruction decode in front of `im2`'s reset and became the slowest path in 10
+seeds (275 cells, 109.4 / 102.1 MHz), so it was dropped. The kernels' cycles do not change.
+
+**Result** (16 seeds, `bench/run.py core fit_core`, `bench/score.py`):
+
+| `f1_core` | Cells | LUT / carry / FF | Fmax median / worst | Score |
+|---|---:|---|---|---:|
+| step 2d | 271 | 217 / 47 / 110 | 105.4 / 101.4 MHz | 70,375 |
+| **step 3a** | **274** | 218 / 47 / 111 | **111.5 / 106.2 MHz** | **73,600** |
+
++5.7% on the clock for 3 cells: **+4.6% on the score**. Fit harness 334 → 336 cells. Board
+design 370 → 372 cells (nextpnr 99.9 / 91.4 MHz, was 98.9 / 93.2).
+
+**Checks:** `make sim lint` pass; lockstep against the C ISS, 0 mismatches on all 10
+programs (the random ROMs include the reserved immediate shifts, which must still shift).
+
+### What limits the clock after step 3a
+Two paths share the limit, within 0.3 ns of each other:
+
+| Path | Seeds (of 16) | Delay |
+|---|---:|---|
+| register read → adder → **C → `pcm` write** (1 LUT, then 1.59 ns of routing into the BRAM) | 10 | 8.78–9.41 ns |
+| register read → **load/store offset adder → the harness's LED decode** (`&dwa`, 8 bits) → LED enable | 6 | 8.97–9.23 ns |
+
+On the board design the second kind is the slowest in the worst seeds too: the store
+address → the UART and LED register enables.
+
+**Probes** (copies of the RTL, not adopted, not simulated: they measure timing only; score
+harness, 16 seeds, same toolchain):
+
+| Probe | Cells | Fmax median / worst | Slowest path, most seeds |
+|---|---:|---|---|
+| step 3a (as adopted) | 274 | 111.5 / 106.2 MHz | C → `pcm` (10) |
+| P1: C in 4 flip-flops, written in S3; `pcm` holds {K, PC} | 283 | **121.9** / 109.0 MHz | the ALU result (9), LED decode (3+) |
+| P2: the harness registers its LED write (a harness change) | 288 | 111.5 / 107.7 MHz | C → `pcm` (15) |
+| P1 + P2 | 297 | 121.3 / 114.9 MHz | the ALU result (11) |
+
+- **P1 is plan step 3b (was 3a):** +9.3% on the median clock for 9 cells, about **+5.8% on
+  the score** (estimate). It keeps 4 bits of thread state in flip-flops, an exception to
+  "state belongs in BRAM", so it is the owner's decision.
+- P2 alone gains nothing: C → `pcm` stays. With P1 it raises only the worst seed, for 14
+  cells. Not worth it now.
+
+## On the board (after step 3a)
+
+Run 2026-12-03 on the same iCEstick.
+- **12 MHz:** `make prog D=sloputron`, `make uart-test`: 4,096 bytes, 0 bad chunks. The
+  banner is correct after 5 restarts (`iceprog -t`).
+- **Board design:** 370 → 372 cells (16 seeds; nextpnr 99.9 / 91.4 MHz, was 98.9 / 93.2).
+- **Clock limits, T5's method** (`scripts/t5_limits.py --dir build/t5_3a`, results in
+  `step3a_limits.csv`, 05:30–07:28): 16 placements built at 132 MHz, each run up the PLL
+  grid, 3 rounds. A placement's limit is the median of its 3 rounds.
+
+| | cells (with PLL) | nextpnr median | limit median | limit range | limit mean |
+|---|---:|---:|---:|---|---:|
+| step 2c | 403 | 93.9 MHz | 147 MHz | 126–162 | 145.9 MHz |
+| **step 3a** | 398 | 93.4 MHz | **154.5 MHz** | 132–171 | **154.1 MHz** |
+
+- The mean limit rises by 8.2 MHz (+5.6%); 95% bootstrap interval +1.5 to +14.8 MHz;
+  permutation test p = 0.03. As for step 2c, the placements of the two designs are
+  unrelated, so this compares two groups of 16.
+- 12 of 16 placements gave the same limit in all 3 rounds; the other 4 differ by one grid
+  step (3 MHz). None of step 2c's isolated first-round failures appeared.
+- nextpnr's board figure barely moved (its board limit is the store address → I/O decode
+  path), but the chip did: the limit moved with the core's own paths.
+- Caveats as in T5: one board, room temperature, 4 s per point.
+
+**Proofs** (`formal/run.py --startup 64`, then `--leaks`; same toolchain): Theorems 1–3
+proven for every thread, every cover reached; all 8 planted leaks caught (L1–L5 by Theorem
+3 for every thread, L4 and L7 by Theorem 1, L6 and L8 by Theorem 2). The proofs and leak
+patches did not change.

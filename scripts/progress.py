@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The project's measured history, drawn for the README.
 
-  scripts/progress.py add STEP [--marker TEXT] [--note TEXT]   append the scored core's row
+  scripts/progress.py add STEP [--marker TEXT] [--note TEXT] [--date D]   append the scored core's row
   scripts/progress.py plot                                     redraw the four SVGs
   uv run --with resvg-py scripts/progress.py preview           render them to build/*.png
 
@@ -38,13 +38,13 @@ def core_row(path):
     sys.exit(f"no core row in {path}")
 
 
-def add(step, marker, note):
+def add(step, marker, note, date=None):
     import report  # toolchain() and host_platform(), as for results.csv
     b = core_row(os.path.join(ROOT, "bench", "bench.csv"))
     s = core_row(os.path.join(ROOT, "bench", "score.csv"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
                           capture_output=True, text=True).stdout.strip()
-    row = dict(date=datetime.date.today().isoformat(), commit=head + "+", step=step,
+    row = dict(date=date or datetime.date.today().isoformat(), commit=head + "+", step=step,
                cells=b["lc"], fmax_median=b["fmax_median"], fmax_worst=b["fmax_worst"],
                score=s["geomean_per_klc"], seeds=b["seeds"], toolchain=report.toolchain(),
                platform=report.host_platform(), marker=marker, note=note)
@@ -149,7 +149,7 @@ def panel(rows, key, box, title, sub, color, up, th, rng, unit="", worst=None, f
     """One plot. box = (x, y, width, plot_height): the title sits at the top, the plot
     below it, the step labels and dates under the plot."""
     bx, by, bw, ph = box
-    fmt = fmt or (lambda v: f"{v:,.0f}")
+    fmt = fmt or (lambda v: f"{v:,.0f}" if v == int(v) else f"{v:,.1f}")
     left, top, pw = bx + 62, by + 52, bw - 62 - 90
     vals = [float(r[key]) for r in rows]
     wv = [float(r[worst]) for r in rows] if worst else []
@@ -296,11 +296,12 @@ def main():
     a.add_argument("step")
     a.add_argument("--marker", default="", help="a change of ISA, architecture or method")
     a.add_argument("--note", default="")
+    a.add_argument("--date", help="the day it was measured, if not today (YYYY-MM-DD)")
     sub.add_parser("plot")
     sub.add_parser("preview")
     args = p.parse_args()
     if args.cmd == "add":
-        add(args.step, args.marker, args.note)
+        add(args.step, args.marker, args.note, args.date)
     elif args.cmd == "plot":
         plot()
     else:
