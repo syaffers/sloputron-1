@@ -11,7 +11,7 @@ choice, decision, and consequences. New records get the next number.
 | D-004 | 2026-11-24 | [The UART is left out of the score (barrels: N copies)](D-004-uart-not-scored.md) | accepted; supersedes D-002 decision 1 |
 | D-005 | 2026-11-24 | [Shortlist narrowed to F1 and F5; memory rules for N-copy benchmarks](D-005-f1-f5-benchmarks.md) | accepted |
 | D-006 | 2026-11-24 | [Commit to F1, the barrel register machine, with 4 threads](D-006-commit-f1.md) | accepted |
-| D-007 | 2026-11-24 | [A dedicated hardware UART, memory-mapped beside the barrel](D-007-hardware-uart.md) | accepted |
+| D-007 | 2026-11-24 | [A dedicated hardware UART, memory-mapped beside the barrel](D-007-hardware-uart.md) | accepted; amended 2026-12-07 (I/O side effects one clock later) |
 | D-008 | 2026-11-25 | [Instruction set 1.0 for F1: branch on carry, carry shifts, load/store offset](D-008-isa-1.0.md) | accepted (owner may veto) |
 | D-009 | 2026-11-27 | [Score the CPU core itself, not its benchmark copy](D-009-score-the-real-core.md) | accepted |
 | D-010 | 2026-11-27 | [Take up research threads T1 (timing isolation, proven) and T5 (nextpnr against the chip)](D-010-research-t1-t5.md) | accepted |

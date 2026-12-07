@@ -1,4 +1,4 @@
-# Phase 4 steps 2a–2c, 3a and 3b — The ALU result path, its operand, the skip flag, the sum through one LUT, and C out of `pcm`
+# Phase 4 steps 2a–2c, 3a and 3b — The ALU result path, its operand, the skip flag, the sum through one LUT, and C out of `pcm` (and the board's I/O registered)
 
 **Measured 2026-11-27 (2a, 2b), 2026-12-02 (2c), 2026-12-03 (3a) and 2026-12-07 (3b)** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
 (slang) and nextpnr-ice40 0.11.1-85-ga2c64799. Standard harness, score sizes, the board's
@@ -409,4 +409,58 @@ rewritten twice in this step (D-014): as "S3 writes every thread's bit" for the
 reads C a clock early" for one flip-flop, which is caught for every thread (`C1_record`,
 clocks 5–8, in the start-up hold's records; a version that leaks only after the hold is
 caught at clocks 20–23). L5's patch text changed with the declaration of `cf3`.
+
+## The board's I/O registered (after step 3b)
+
+Run 2026-12-07 on the same iCEstick, same toolchain. A board change, outside the scored
+core: the core and its score are unchanged.
+
+**The change** (`rtl/board/sloputron.sv`). The board design decodes the core's I/O
+accesses (D-007): a store to 0xFFC starts the UART transmitter, a store to 0xFFF sets the
+LEDs, a load of 0xFFE clears "byte waiting". Until now the decode acted in the same clock
+as the access, so one path ran from a register read, through the core's load/store
+offset adder, through the decode and into the UART's and LEDs' enables. Now the decode
+result and the store data go into flip-flops (11 bits), and the side effect happens one
+clock later.
+- A thread's next instruction comes 4 clocks after its access, so a thread cannot see
+  the delay. Another thread reading the UART status on the very next clock would see the
+  change one clock late (noted in D-007). The programs use one thread for the UART.
+- A byte that arrives in the clock of the clearing read still wins over the read, as
+  before: the clear is not registered when a byte arrives in that clock.
+- `make sim lint`: all simulations pass; the lockstep check against the C ISS finds 0
+  mismatches.
+
+**Board design** (16 seeds): 374 → **383 cells**; nextpnr 107.1 / 98.4 → **114.2 /
+108.5 MHz**. The I/O decode is gone from every seed's slowest path. At 100 MHz nextpnr's
+slowest path is now the store address → the data RAM's write enable: the core's own store
+path into memory, which any CPU here needs.
+
+**On the board:**
+- **12 MHz:** the banner is correct after 5 restarts. `make uart-test`: 4,096 bytes,
+  0 bad chunks, in 18 runs in a row, 8 of them straight after flashing. One run failed
+  before them (160 bytes, 5 bad chunks): the first run after the clock sweep, right after
+  flashing. It did not repeat; leftover bytes from the sweep's last failing clock in the
+  USB serial adapter are the likely cause (not shown).
+- **Clock limits, T5's method** (`scripts/t5_limits.py --dir build/t5_io`, results in
+  `board_io_limits.csv`, 13:52–16:21): 16 placements built at 132 MHz, 3 rounds each, as
+  for steps 3a and 3b.
+
+| | cells (with PLL) | nextpnr median | limit median | limit range | limit mean |
+|---|---:|---:|---:|---|---:|
+| step 3a | 398 | 93.4 MHz | 154.5 MHz | 132–171 | 154.1 MHz |
+| step 3b | 400 | 98.2 MHz | 150 MHz | 138–165 | 150.4 MHz |
+| **step 3b, I/O registered** | 409 | 103.1 MHz | **171 MHz** | 162–183 | **171.0 MHz** |
+
+- **The chip now follows the core.** Against step 3b the mean limit is **20.6 MHz
+  higher** (+14%), 95% bootstrap interval +15.4 to +25.9 MHz, permutation test p < 0.001.
+  The worst placement (162) is near step 3b's best (165). The core's nextpnr clock went
+  111.5 → 121.8 MHz (+9.3%) at step 3b; the board kept none of that until the I/O decode
+  was registered.
+- **What nextpnr now reports:** in all 16 placements its slowest path is the UART
+  receiver's bit counter (9.7–10.2 ns, about 103 MHz), not the CPU. T5 found the same
+  in 14 of 34 earlier builds. So nextpnr's figure no longer describes this design, and the
+  chip's limit is 1.57–1.78× it.
+- 12 of 16 placements gave the same limit in all 3 rounds; the other 4 differ by one grid
+  step (3 MHz).
+- Caveats as in T5: one board, room temperature, 4 s per point.
 

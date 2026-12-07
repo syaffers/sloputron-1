@@ -7,6 +7,12 @@
 // The clock is the board's 12 MHz oscillator, or the PLL when PLL_DIVF > 0 (set CLK_HZ to
 // match; scripts/board_sweep.py does this from `icepll`). Loads take effect one cycle later
 // (the RAM's synchronous read), so the I/O read data is registered the same way.
+// I/O side effects are registered too (board I/O, after Phase 4 step 3b): the decoded
+// UART_TX and LED writes, their data, and the clearing read of UART_RX act one clock after
+// the core issues them. The store address no longer runs from the core's offset adder
+// through the I/O decode into the UART's and LEDs' enables in one clock. A thread's next
+// instruction comes 4 clocks after its access, so it cannot see the delay; another thread
+// reading the UART status on the next clock would see the change one clock later.
 `default_nettype none
 module sloputron #(
     parameter int    CLK_HZ       = 12_000_000,     // the CPU clock: 12 MHz, or the PLL output
@@ -88,18 +94,27 @@ module sloputron #(
     logic [7:0] rx_data, rx_byte = '0;
     logic       rx_valid, rx_full = 1'b0, tx_busy;
     uart_rx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx (.clk(cclk), .rx(uart_rx), .data(rx_data), .valid(rx_valid));
+    // I/O side effects, one clock after the core's access
+    logic       tx_go = 1'b0, led_go = 1'b0, rx_clr = 1'b0;
+    logic [7:0] io_wd;
+    always_ff @(posedge cclk) begin
+        tx_go  <= io_wr && dwa[1:0] == IO_UART_TX[1:0];
+        led_go <= io_wr && dwa[1:0] == IO_LED[1:0];
+        io_wd  <= dwd[7:0];
+        // a byte arriving on this clock wins over the read, as it would have before
+        rx_clr <= dre && io_rd && daddr[1:0] == IO_UART_RX[1:0] && !rx_valid;
+    end
     uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_tx (
-        .clk(cclk), .start(io_wr && dwa[1:0] == IO_UART_TX[1:0] && !tx_busy), .data(dwd[7:0]),
-        .tx(uart_tx), .busy(tx_busy));
+        .clk(cclk), .start(tx_go && !tx_busy), .data(io_wd), .tx(uart_tx), .busy(tx_busy));
 
     always_ff @(posedge cclk) begin
         if (rx_valid) begin                         // a new byte wins over a clearing read
             rx_byte <= rx_data;
             rx_full <= 1'b1;
-        end else if (dre && io_rd && daddr[1:0] == IO_UART_RX[1:0]) begin
+        end else if (rx_clr) begin
             rx_full <= 1'b0;
         end
-        if (io_wr && dwa[1:0] == IO_LED[1:0]) led <= dwd[4:0];
+        if (led_go) led <= io_wd[4:0];
     end
 
     // ---- read data: RAM or I/O, both one cycle after the address ------------------------

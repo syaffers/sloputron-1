@@ -39,3 +39,17 @@ the older byte is lost. A thread that polls the status register keeps up easily:
     median over 16 seeds.
   - On the board it echoes 4,096 bytes through a software loop in thread 0 with no
     errors.
+
+## Amendment, 2026-12-07: I/O side effects one clock later
+The board design now registers the I/O decode (`rtl/board/sloputron.sv`, `alu.md`, "The
+board's I/O registered"): a store to UART TX or the LEDs, and the read that clears "byte
+waiting", take effect one clock after the access. The register map and the rules above
+are unchanged.
+- **Why:** the decode sat on the board's slowest path (store address → decode → UART
+  enables), and the chip's clock limit did not follow the core. Registered, the limit
+  median rose 150 → 171 MHz, for 9 cells (374 → 383).
+- **What software can see:** nothing within one thread (its next instruction is 4 clocks
+  later). A different thread reading the status register on the next clock sees the old
+  status. One thread owns the UART by convention, so this changes no program.
+- A byte that arrives in the same clock as the clearing read is still kept.
+
