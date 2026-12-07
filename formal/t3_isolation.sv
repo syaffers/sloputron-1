@@ -35,9 +35,11 @@ module t3_isolation #(
         if (age != 2'd3) age <= age + 1'b1;
     end
     wire filled = age == 2'd3;
-    // thread J retires; another thread's PC word and one of its registers differ in A and B
+    // thread J retires; another thread's PC word, carry flag and one of its registers differ
+    // in A and B (on this clock cfx holds the C of thread J + 3, the thread in S0)
     wire ret = tm == JJ + 2'd3 && a_valid;
     wire differ = a.pcm[(J + 1) % 4] != b.pcm[(J + 1) % 4]
+                  && a.cfx != b.cfx
                   && a.rfa[((J + 2) % 4) * 16 + 3] != b.rfa[((J + 2) % 4) * 16 + 3];
 
     // P0, and the helper that thread J's words stay equal (proven, not assumed, after t = 0)
@@ -78,6 +80,7 @@ module t3_isolation #(
         H_hold:  assert (a.wait_n == b.wait_n && a.go == b.go && a.g0 == b.g0 && a.g1 == b.g1
                          && a.g2 == b.g2 && a.g3 == b.g3);
         H_pcm:   assert (a.pcm[J] == b.pcm[J]);
+        if (tm == JJ) H_cfx: assert (a.cfx == b.cfx);    // thread J's C, on its S0
 `endif
         // cover (vacuity): thread J retires while the other threads' state differs
         C_valid:  cover (ret);

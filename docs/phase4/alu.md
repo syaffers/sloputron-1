@@ -1,6 +1,6 @@
-# Phase 4 steps 2a–2c and 3a — The ALU result path, its operand, the skip flag, and the sum through one LUT
+# Phase 4 steps 2a–2c, 3a and 3b — The ALU result path, its operand, the skip flag, the sum through one LUT, and C out of `pcm`
 
-**Measured 2026-11-27 (2a, 2b), 2026-12-02 (2c) and 2026-12-03 (3a)** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
+**Measured 2026-11-27 (2a, 2b), 2026-12-02 (2c), 2026-12-03 (3a) and 2026-12-07 (3b)** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
 (slang) and nextpnr-ice40 0.11.1-85-ga2c64799. Standard harness, score sizes, the board's
 1,024-clock start-up hold (64 from step 2d, D-013) (`bench/run.py core`, `bench/score.py`).
 
@@ -19,6 +19,8 @@
 | step 2d: the start-up hold (D-013, `hold.md`) | 271 | 105.4 / 101.4 MHz (16 seeds) | 70,375 |
 | **step 3a: the sum through one LUT** | **274** | **111.5 / 106.2 MHz (16 seeds)** | **73,600** |
 | step 3a, unrolled kernels (x15) | 274 | same build | 113,158 |
+| **step 3b: C out of `pcm`, one flip-flop (D-014)** | **274** | **121.8 / 106.3 MHz (16 seeds)** | **80,467** |
+| step 3b, unrolled kernels (x15) | 274 | same build | 123,717 |
 
 Steps 2a and 2b together: 73 cells fewer (−20%), the clock 6.7% higher, and the score
 +32.6% against the baseline (+25.5% against the Phase 3 figure, 48,768). In the fit
@@ -322,3 +324,89 @@ Run 2026-12-03 on the same iCEstick.
 proven for every thread, every cover reached; all 8 planted leaks caught (L1–L5 by Theorem
 3 for every thread, L4 and L7 by Theorem 1, L6 and L8 by Theorem 2). The proofs and leak
 patches did not change.
+
+## Step 3b — The carry flag out of `pcm` (D-014)
+
+**Measured 2026-12-07**, same toolchain, the board's 64-clock start-up hold.
+
+**The change.** C no longer goes into `pcm` in S2, which was the slowest path after step 3a
+(the adder's carry → one LUT → 1.6 ns of routing into the BRAM). S2 registers the new C
+(`cf3`), and from S3 one flip-flop (`cfx`) holds it until the thread's next S0, one clock
+later. `pcm` holds {K, PC}.
+
+**How it became one flip-flop.** The owner accepted 4 flip-flops, one per thread, and that
+was built first. Its planted leak L2 ("S3 writes every thread's bit") was meant to show that
+a shared flip-flop would leak, but the proof did not catch it, on any thread. The reason:
+every instruction passes C on (the new carry, or the old C unchanged), so C travels with
+its thread through the pipeline. Between a thread's S3 and its next S0 there is one clock
+and no other thread's S3. One flip-flop is enough: like a relay baton handed straight to
+the next runner, not left in one locker per runner. With N threads the gap is N − 3
+clocks, so `cfx` is a line of N − 3 flip-flops.
+
+**Result** (16 seeds, `bench/run.py core fit_core`, `bench/score.py`):
+
+| `f1_core` | Cells | LUT / carry / FF | Fmax median / worst | Score |
+|---|---:|---|---|---:|
+| step 3a | 274 | 218 / 47 / 111 | 111.5 / 106.2 MHz | 73,600 |
+| 4 flip-flops (built, replaced) | 283 | 224 / 47 / 116 | 117.5 / 114.3 MHz | 75,102 |
+| **step 3b, 1 flip-flop** | **274** | 217 / 47 / 113 | **121.8 / 106.3 MHz** | **80,467** |
+
++9.3% on the median clock for no cells: **+9.3% on the score**. The timing probe had
+estimated +5.8% for 9 cells; one flip-flop gets the clock without the cells. The worst seed
+barely moves (106.2 → 106.3 MHz); see below. Fit harness 336 → 338 cells. Board design
+372 → 374 cells (nextpnr 107.1 / 98.4 MHz, was 99.9 / 91.4).
+
+**Checks:** `make sim lint` pass; lockstep against the C ISS, 0 mismatches on all 10
+programs.
+
+### What limits the clock after step 3b
+C → `pcm` is gone from every seed.
+
+| Path | Seeds (of 16) | Delay |
+|---|---:|---|
+| register read → operand LUT → 16-bit carry chain → result LUT (bit 15) | 12 | 8.08–8.58 ns |
+| register read → load/store offset adder → the harness's LED decode → LED enable | 4, among them the worst (seed 1) | 8.19–9.41 ns |
+
+The first is the add itself: what is left is the carry chain. The second is the score
+harness's LED port, not the core; it sets the worst seed (106.3 MHz); without it the worst
+seed would be 114.7 MHz.
+
+## On the board (after step 3b)
+
+Run 2026-12-07 on the same iCEstick.
+- **12 MHz:** `make prog D=sloputron`, `make uart-test`: 4,096 bytes, 0 bad chunks. The
+  banner is correct after 5 restarts (`iceprog -t`).
+- **Board design:** 372 → 374 cells (16 seeds; nextpnr 107.1 / 98.4 MHz, was 99.9 / 91.4).
+- **Clock limits, T5's method** (`scripts/t5_limits.py --dir build/t5_3b1`, results in
+  `step3b_limits.csv`, 09:57–11:40): 16 placements built at 132 MHz, 3 rounds each, as for
+  step 3a. The 4-flip-flop version was swept first, the same way
+  (`step3b_4ff_limits.csv`, 03:48 onwards).
+
+| | cells (with PLL) | nextpnr median | limit median | limit range | limit mean |
+|---|---:|---:|---:|---|---:|
+| step 3a | 398 | 93.4 MHz | 154.5 MHz | 132–171 | 154.1 MHz |
+| 4 flip-flops (replaced) | 409 | 102.9 MHz | 157.5 MHz | 135–171 | 156.2 MHz |
+| **step 3b, 1 flip-flop** | 400 | 98.2 MHz | **150 MHz** | 138–165 | **150.4 MHz** |
+
+- **The chip does not follow the core's gain.** Against step 3a the mean limit is
+  3.8 MHz lower, 95% bootstrap interval −9.9 to +2.6 MHz, permutation test p = 0.29: no
+  change that this method can tell from placement. Against the 4-flip-flop version, −5.8
+  MHz, interval −12.0 to +0.6, p = 0.11: also not a clear difference.
+- **Why, most likely:** on the board, nextpnr's slowest path in 13 of 16 placements is
+  not the adder but the store address → the board's I/O decode → the UART's enables
+  (`uart_tx`, `rx_full`); the other 3 are the UART receiver's counter. That decode is
+  board logic outside the scored core, so the board's limit sits on it whatever the core
+  does. T5 found nextpnr ranks placements only weakly, so this is a likely reading, not a
+  measured one.
+- 10 of 16 placements gave the same limit in all 3 rounds; the other 6 differ by one grid
+  step (3 MHz).
+- Caveats as in T5: one board, room temperature, 4 s per point.
+
+**Proofs** (`formal/run.py --startup 64`, then `--leaks`; same toolchain): Theorems 1–3
+proven for every thread, every cover reached; all 8 planted leaks caught. Leak L2 was
+rewritten twice in this step (D-014): as "S3 writes every thread's bit" for the
+4-flip-flop version, where it was not caught because it is not a leak, and then as "S0
+reads C a clock early" for one flip-flop, which is caught for every thread (`C1_record`,
+clocks 5–8, in the start-up hold's records; a version that leaks only after the hold is
+caught at clocks 20–23). L5's patch text changed with the declaration of `cf3`.
+
