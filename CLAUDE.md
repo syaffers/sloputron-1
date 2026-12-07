@@ -87,7 +87,7 @@ docs/phase0/              baselines.md, bibliography.md, tricks.md, shortlist.md
 docs/phase1/bringup.md    board bring-up steps and checklist
 docs/phase2/              Phase 2 experiments (j1a_bram.md, primitives.md, skeletons.md)
 docs/phase3/              Phase 3: summary.md (outcome, lessons), benchmarks.md (D-002 kernels, ISA 1.0 study), board.md (the CPU on the iCEstick, PLL sweep), board_sweep.csv, verification.md (C ISS, lockstep)
-docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2c, 3a and 3b, board sweeps), hold.md (step 2d), board_sweep.csv, step2c_limits.csv, step3a_limits.csv, step3b_limits.csv (step3b_4ff_limits.csv: the replaced 4-flip-flop version), hold_tests.csv
+docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2c, 3a and 3b, board sweeps), hold.md (step 2d), board_sweep.csv, step2c_limits.csv, step3a_limits.csv, step3b_limits.csv (step3b_4ff_limits.csv: the replaced 4-flip-flop version), board_io_limits.csv (I/O registered), hold_tests.csv
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
@@ -216,6 +216,10 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
        a clock early"). Board, T5's method: limit median 150 MHz (3a 154.5; no significant
        change, p = 0.29): on the board the I/O decode likely limits, not the core
        (`docs/phase4/step3b_limits.csv`).
+     - Board I/O registered (2026-12-07, D-007 amendment): the I/O decode's side effects act
+       one clock later. Board 383 LC, 114.2 / 108.5 MHz; limit median 150 → **171 MHz**
+       (162–183, p < 0.001; `docs/phase4/board_io_limits.csv`). nextpnr's board figure is
+       now the UART receiver's counter in every placement. Score unchanged.
      - Now limiting the core: the add itself, carry chain into the result register (12
        seeds), and the harness's LED decode (4, with the worst seed).
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).

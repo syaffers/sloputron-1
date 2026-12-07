@@ -20,7 +20,7 @@ pinned open-source toolchain (OSS CAD Suite 2026-11-01).
 | | Cells | Clock (nextpnr, 16 seeds, median / worst) |
 |---|---:|---|
 | The core, as scored (score **80,467**: iterations/s per 1000 cells, D-002 kernels) | 274 | 121.8 / 106.3 MHz |
-| The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 374 of 1,280 | 107.1 / 98.4 MHz |
+| The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 383 of 1,280 | 114.2 / 108.5 MHz |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/progress-core-dark.svg">
@@ -39,7 +39,7 @@ dashed line means the points on either side are not like for like:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/progress-board-dark.svg">
-  <img alt="The whole CPU on the board: measured clock limit 114 to 150 MHz, cells 461 to 374" src="docs/progress-board-light.svg">
+  <img alt="The whole CPU on the board: measured clock limit 114 to 171 MHz, cells 461 to 383" src="docs/progress-board-light.svg">
 </picture>
 
 The clock is measured on the chip with the PLL ([data](docs/progress_board.csv)). Until
@@ -51,8 +51,8 @@ Phase 4 (in progress) took the core from 374 cells and a score of 46,175
 (`docs/phase4/alu.md`).
 
 - **On the board** it prints a banner and echoes bytes over the UART. With the PLL it runs
-  a self-checking stress test correctly up to 150 MHz (median over 16 placements;
-  138–165) ([step 3b](docs/phase4/alu.md), method from [T5](docs/research/t5_timing.md)).
+  a self-checking stress test correctly up to 171 MHz (median over 16 placements;
+  162–183) ([board I/O registered](docs/phase4/alu.md), method from [T5](docs/research/t5_timing.md)).
 - **Verification:** a C instruction-set simulator checks every instruction the RTL
   finishes, in lockstep, on test programs and random ones.
 - **Proven timing isolation** ([T1](docs/research/t1_theorem.md)): on the RTL, by
@@ -80,6 +80,9 @@ more Phase 4 tuning ([plan](docs/phase4/plan.md)).
   C travels with its thread. Same 274 cells, clock +9.3%, score **80,467** (+9.3%). On the
   chip the limit did not follow (150 MHz, 3a 154.5, within noise): the board's I/O decode
   most likely limits it ([details](docs/phase4/alu.md)).
+- The board's I/O decode registered: UART and LED writes act one clock later (D-007
+  amendment). 9 cells more on the board; the chip's limit median 150 → **171 MHz**, so the
+  chip follows the core again. The score is unchanged ([details](docs/phase4/alu.md)).
 - T1, timing isolation: done.
 - T5, does nextpnr's clock predict the chip: done. 16 placements of one design run up to
   127.5–150 MHz on the board, 1.35–1.62× nextpnr's figure. nextpnr ranks them only weakly
