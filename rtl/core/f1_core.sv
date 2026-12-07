@@ -193,10 +193,9 @@ module f1_core
 
     // ---- S2: execute ------------------------------------------------------------------
     wire  [15:0] s = rs2 ? xs : im2;
-    wire [15:0] y;
+    wire [15:0] a, v;                                // adder cells' output, shifted rd
     wire        co;
-    f1_alu alu (.m(m2), .kl(kl2), .kh(kh2), .inv(inv2), .cin(cin2), .sin(sin2), .shr(shr2), .x(xd),
-                .s, .y, .co);
+    f1_alu alu (.m(m2), .inv(inv2), .cin(cin2), .sin(sin2), .shr(shr2), .x(xd), .s, .a, .v, .co);
     wire c;
     f1_cond cnd (.v(xd), .cf(cf2), .cc(cc2), .t(c));
     wire        skn = sk2 & c;                       // K: skip the next instruction
@@ -213,16 +212,27 @@ module f1_core
 
     // ---- S3: register write -----------------------------------------------------------
     logic [TB-1:0] th3;
-    logic [15:0]   y3;
+    logic [15:0]   a3, v3;                          // in the cells of their LUTs' flip-flops
+    logic [1:0]    kl3, kh3;
     logic          we3, ld3, cf3;
     logic [3:0]    rd3;
     always_ff @(posedge clk) begin
         th3 <= th2;
         cf3 <= cfn;
-        y3  <= y;
+        a3  <= a;
+        v3  <= v;
+        kl3 <= kl2;
+        kh3 <= kh2;
         we3 <= we2;
         ld3 <= ld2;
         rd3 <= rd2;
+    end
+    // the ALU result: k 0: a, 1: v & a, 2: v | a, 3: v ^ a (see f1_alu); then the write-back
+    wire [15:0] y3;
+    for (genvar i = 0; i < 16; i++) begin : g_y
+        wire [1:0] k = i < 8 ? kl3 : kh3;
+        //                                                index {I3 a, I2 v, I1 k[1], I0 k[0]}
+        f1_lut4 #(.INIT(16'h7DC0)) ly (.i0(k[0]), .i1(k[1]), .i2(v3[i]), .i3(a3[i]), .o(y3[i]));
     end
     wire [15:0] wd = ld3 ? drd : y3;
 
@@ -284,34 +294,28 @@ endmodule
 //                               sin = C for rcr (C takes x[0] outside the ALU)
 module f1_alu (
     input  wire         m,
-    input  wire  [1:0]  kl,                     // k for bits 7..0
-    input  wire  [1:0]  kh,                     // k for bits 15..8
     input  wire         inv,
     input  wire         cin,
     input  wire         sin,                    // shr: the bit shifted into bit 15
     input  wire         shr,
     input  wire  [15:0] x,
     input  wire  [15:0] s,
-    output wire  [15:0] y,
+    output wire  [15:0] a,                      // the adder cells: m ? s' : x + s'
+    output wire  [15:0] v,                      // shr ? x >> 1 : x
     output wire         co
 );
     wire [15:0] sp = s ^ {16{inv}};
     wire [16:0] c;
-    wire [15:0] a;
     assign c[0] = cin;
     for (genvar i = 0; i < 16; i++) begin : g_bit
         f1_addcell u (.m, .x(x[i]), .s(sp[i]), .ci(c[i]), .a(a[i]), .co(c[i + 1]));
     end
     assign co = c[16];
     wire [15:0] xr = {sin, x[15:1]};
-    wire [15:0] v;
     for (genvar i = 0; i < 16; i++) begin : g_out
-        wire [1:0] k = i < 8 ? kl : kh;
         // v = shr ? xr : x, from the register alone, while the adder runs
         //                                                index {I3 -, I2 x, I1 xr, I0 shr}
         f1_lut4 #(.INIT(16'hD8D8)) lv (.i0(shr), .i1(xr[i]), .i2(x[i]), .i3(1'b0), .o(v[i]));
-        // y = k 0: a, 1: v & a, 2: v | a, 3: v ^ a      index {I3 a, I2 v, I1 k[1], I0 k[0]}
-        f1_lut4 #(.INIT(16'h7DC0)) ly (.i0(k[0]), .i1(k[1]), .i2(v[i]), .i3(a[i]), .o(y[i]));
     end
 endmodule
 
