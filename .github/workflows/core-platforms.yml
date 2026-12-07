@@ -1,0 +1,89 @@
+# The scored core (f1_core, `bench/run.py core`) at every Phase 4 step, measured on three
+# platforms. Each step is measured at its own commit, with that commit's own flow, so a row
+# here is what that step's numbers would have been on another machine.
+#   linux-aarch64: the platform the steps were measured on; it should reproduce
+#                  docs/progress.csv exactly, which checks the method
+#   linux-x86_64, darwin-arm64: the platforms CI runs on
+# docs/process.md, "Platforms", records the results. Runs on demand, and when this file
+# changes.
+name: core-platforms
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/core-platforms.yml
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - { runner: ubuntu-24.04,     tools: linux-x64,    platform: linux-x86_64 }
+          - { runner: ubuntu-24.04-arm, tools: linux-arm64,  platform: linux-aarch64 }
+          - { runner: macos-latest,     tools: darwin-arm64, platform: darwin-arm64 }
+        step:
+          - { name: base, commit: d59bb57 }
+          - { name: 2a,   commit: 115beb9 }
+          - { name: 2b,   commit: 610f934 }
+          - { name: 2c,   commit: cb64c82 }
+          - { name: 2d,   commit: 0f8bc16 }
+          - { name: 3a,   commit: aac3a99 }
+          - { name: 3b,   commit: 8c55995 }
+    runs-on: ${{ matrix.os.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check out the step's commit
+        run: git checkout --detach ${{ matrix.step.commit }}
+
+      - name: Cache pinned OSS CAD Suite
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: tools/oss-cad-suite
+          key: oss-cad-suite-2026-11-01-${{ matrix.os.tools }}
+
+      - name: Fetch pinned OSS CAD Suite
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/fetch_toolchain.sh ${{ matrix.os.tools }}
+
+      - name: Measure the scored core, 16 seeds
+        run: |
+          export PATH=$PWD/tools/oss-cad-suite/bin:$PATH
+          yosys -V
+          python3 bench/run.py core
+          python3 bench/score.py > /dev/null
+          b=$(grep '^core,' bench/bench.csv)
+          s=$(grep '^core,' bench/score.csv)
+          # step, commit, platform, cells, fmax median, fmax worst, score
+          row="${{ matrix.step.name }},${{ matrix.step.commit }},${{ matrix.os.platform }},$(echo "$b" | cut -d, -f5),$(echo "$b" | cut -d, -f10),$(echo "$b" | cut -d, -f11),$(echo "$s" | cut -d, -f12)"
+          echo "$row"
+          echo "$row" > row.csv
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: row-${{ matrix.step.name }}-${{ matrix.os.platform }}
+          path: row.csv
+
+  table:
+    needs: measure
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: row-*
+      - name: Table
+        run: |
+          { echo "step,commit,platform,cells,fmax_median,fmax_worst,score"
+            cat row-*/row.csv | sort -t, -k3,3 -s; } > core_platforms.csv
+          cat core_platforms.csv
+          { echo '```'; cat core_platforms.csv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-platforms
+          path: core_platforms.csv
