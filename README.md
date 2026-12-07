@@ -92,7 +92,8 @@ more Phase 4 tuning ([plan](docs/phase4/plan.md)).
   kernels stay fixed so scores stay comparable ([first results](docs/research/t7_isa_search.md)).
 - Cross-platform check: every Phase 4 step, rebuilt on Linux x86, Linux ARM and macOS
   ARM, gains on all three (base → 3b: ×1.69–1.76). Linux ARM reproduces this machine's
-  numbers exactly ([table](docs/process.md#platforms)).
+  numbers exactly ([table](docs/process.md#platforms); the workflow `core-platforms` reruns it on
+  demand).
 
 ## Quick start (Debian or macOS)
 ```

@@ -73,7 +73,9 @@ widen the tolerance.
 
 **Every Phase 4 step, on three platforms** (2026-12-07, workflow `core-platforms`, run
 47832100058; [`docs/phase4/core_platforms.csv`](phase4/core_platforms.csv)). The scored core
-(`bench/run.py core`, 16 seeds, same toolchain) measured at each step's own commit:
+(`bench/run.py core`, 16 seeds, same toolchain) measured at each step's own commit. It runs
+only when started by hand (`gh workflow run core-platforms.yml`); add a step to its matrix
+to measure it.
 
 | step | linux-aarch64 | linux-x86_64 | darwin-arm64 |
 |---|---:|---:|---:|
