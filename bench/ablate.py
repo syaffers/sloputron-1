@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Phase 4 step 1: where the cells of the CPU core go (docs/phase4/breakdown.md).
 
-usage: bench/ablate.py [--rev d59bb57] [--seeds 1] [--csv bench/ablate.csv] [ablation ...]
+usage: bench/ablate.py [--rev d59bb57] [--seeds 1] [--csv FILE] [ablation ...]
 
 Two measurements of rtl/core/f1_core.sv in the standard harness (bench_top CORE 0, score
 sizes, the board's 1024-clock start-up hold), as bench/run.py builds it for the score:
@@ -11,8 +11,12 @@ sizes, the board's 1024-clock start-up hold), as bench/run.py builds it for the 
              copy of f1_core.sv. The change in nextpnr's logic cells (ICESTORM_LC) is what
              that block costs once packed. The cell count is the same on every seed, so one
              seed is enough; --seeds > 1 also reports Fmax.
-The substitutions match f1_core.sv as it was for step 1 (commit d59bb57, before step 2a
-rewrote the ALU); --rev reads the core from that commit. The "base" row works on any version.
+Two sets of substitutions:
+  ABLATIONS_D59  f1_core.sv as it was for step 1 (commit d59bb57, before step 2a rewrote the
+                 ALU), with the 1024-clock hold: `--rev d59bb57`
+  ABLATIONS      f1_core.sv after step 3c (2026-12-07), with the 64-clock hold (D-013): the
+                 default, on the working tree
+The "base" row works on any version.
 An ablated core does not run the ISA: it is a measuring device only. The blocks overlap
 (for example the operand multiplexer feeds the adder), so the savings do not add up to the
 total exactly.
@@ -30,10 +34,10 @@ SWEEP = os.path.join(ROOT, "scripts", "pnr_sweep.py")
 TOOLS = os.path.join(ROOT, "tools", "oss-cad-suite", "bin")
 if os.path.isdir(TOOLS):
     os.environ["PATH"] = TOOLS + os.pathsep + os.environ["PATH"]
-PARAMS = dict(CORE=0, N=4, X=7, ROMA=11, DEPTH=256, DA=8, STARTUP=1024)
+PARAMS = dict(CORE=0, N=4, X=7, ROMA=11, DEPTH=256, DA=8, STARTUP=64)
 
 # name, block, [(text in f1_core.sv, replacement)]: each text must occur exactly once
-ABLATIONS = [
+ABLATIONS_D59 = [
     ("hold", "start-up hold (counter, go, g0..g3)", [
         ("    logic [$clog2(STARTUP)-1:0] wait_n = '0;\n    logic go = 1'b0, g0 = 1'b0, g1 = 1'b0, g2 = 1'b0, g3 = 1'b0;",
          "    wire go = 1'b1, g0 = 1'b1, g1 = 1'b1, g2 = 1'b1, g3 = 1'b1;"),
@@ -80,6 +84,59 @@ ABLATIONS = [
         ("    wire [DA-1:0] ea = xs[DA-1:0] + DA'(off2);", "    wire [DA-1:0] ea = xs[DA-1:0];"),
     ]),
     ("wbmux", "write-back multiplexer (ALU result only)", [
+        ("    wire [15:0] wd = ld3 ? drd : y3;", "    wire [15:0] wd = y3;"),
+    ]),
+]
+
+# after step 3c
+ABLATIONS = [
+    ("hold", "start-up hold (counter, go, g0..g3)", [
+        ("    logic [$clog2(STARTUP)-1:0] wait_n = '0;\n    logic go = 1'b0, g0 = 1'b0, g1 = 1'b0, g2 = 1'b0, g3 = 1'b0;",
+         "    wire go = 1'b1, g0 = 1'b1, g1 = 1'b1, g2 = 1'b1, g3 = 1'b1;"),
+        ("        if (!run)    wait_n <= '0;\n        else if (!go) wait_n <= wait_n + 1'b1;\n"
+         "        if (&wait_n) go <= 1'b1;\n        g0 <= go;\n        g1 <= g0;\n        g2 <= g1;\n        g3 <= g2;\n", ""),
+    ]),
+    ("shift", "ALU shift LUT (v = x: no shr / rcr)", [
+        ("        f1_lut4 #(.INIT(16'hD8D8)) lv (.i0(shr), .i1(xr[i]), .i2(x[i]), .i3(1'b0), .o(v[i]));",
+         "        assign v[i] = x[i];"),
+    ]),
+    ("alu_out", "ALU logic and shift LUTs (y = the adder cell's output)", [
+        ("        f1_lut4 #(.INIT(16'hD8D8)) lv (.i0(shr), .i1(xr[i]), .i2(x[i]), .i3(1'b0), .o(v[i]));",
+         "        assign v[i] = x[i];"),
+        ("        f1_lut4 #(.INIT(16'h7DC0)) ly (.i0(k[0]), .i1(k[1]), .i2(v3[i]), .i3(a3[i]), .o(y3[i]));",
+         "        assign y3[i] = a3[i];"),
+    ]),
+    ("sub", "operand inversion (sub, shr)", [
+        ("    wire [15:0] sp = s ^ {16{inv}};", "    wire [15:0] sp = s;"),
+    ]),
+    ("opmux", "operand choice (s = rs only)", [
+        ("    wire  [15:0] s = rs2 ? xs : im2;", "    wire  [15:0] s = xs;"),
+    ]),
+    ("im2", "constant register's choices (jump-target form only)", [
+        ("        im2   <= is_ldhi ? {insn[7:0], 8'd0} : is_jal ? {5'd0, pc1}\n"
+         "               : {{5{insn[7]}}, is_jmp ? insn[10:8] : {3{insn[7]}}, insn[7:0]};",
+         "        im2   <= {{5{insn[10]}}, insn[10:0]};"),
+    ]),
+    ("cond", "skip conditions (skip always)", [
+        ("    f1_cond cnd (.v(xd), .cf(cf2), .cc(cc2), .t(c));", "    assign c = 1'b1;"),
+    ]),
+    ("skipk", "skip flag K added to the PC (PC, PC + 1 without K)", [
+        ("    wire  [10:0]   pc0 = q[10:0] + 11'(q[11]);", "    wire  [10:0]   pc0 = q[10:0];"),
+        ("        pc1 <= q[10:0] + {9'd0, q[11], !q[11]};", "        pc1 <= q[10:0] + 11'd1;"),
+    ]),
+    ("nextpc", "next-PC choice (next PC = PC + 1)", [
+        ("    wire [10:0] pcn = jmp2 ? im2[10:0] : jal2 ? xs[10:0] : pc12;", "    wire [10:0] pcn = pc12;"),
+    ]),
+    ("carry", "carry-flag rule (C never changes)", [
+        ("    wire        cfn = setc2 ? co : shr2 ? xd[0] : cf2;", "    wire        cfn = cf2;"),
+    ]),
+    ("branch", "branch on C (jmp only)", [
+        ("(insn[12:11] == 2'd0 | (insn[11] & cf1) | (insn[12] & !cf1))", "1'b1"),
+    ]),
+    ("offset", "load/store offset adder (address = rs)", [
+        ("    wire [DA-1:0] ea = xs[DA-1:0] + DA'(off2);", "    wire [DA-1:0] ea = xs[DA-1:0];"),
+    ]),
+    ("wbmux", "write-back choice (ALU result only)", [
         ("    wire [15:0] wd = ld3 ? drd : y3;", "    wire [15:0] wd = y3;"),
     ]),
 ]
@@ -138,10 +195,15 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("only", nargs="*", help="ablation names (default: all)")
     p.add_argument("--seeds", type=int, default=1)
-    p.add_argument("--csv", default=os.path.join(ROOT, "bench", "ablate.csv"))
+    p.add_argument("--csv", help="default bench/ablate.csv for --rev d59bb57, else bench/ablate_3c.csv")
     p.add_argument("--hierarchy-only", action="store_true")
     p.add_argument("--rev", help="git revision to read f1_core.sv from (default: the working tree)")
     a = p.parse_args()
+    old = bool(a.rev) and a.rev.startswith("d59bb57")
+    if old:
+        PARAMS["STARTUP"] = 1024                    # the hold at step 1
+    if a.csv is None:
+        a.csv = os.path.join(ROOT, "bench", "ablate.csv" if old else "ablate_3c.csv")
 
     src = (subprocess.run(["git", "show", f"{a.rev}:rtl/core/f1_core.sv"], cwd=ROOT, check=True,
                           capture_output=True, text=True).stdout if a.rev else open(CORE).read())
@@ -152,7 +214,7 @@ def main():
         return
 
     rows = []
-    for name, block, subs in [("base", "f1_core as it is", [])] + ABLATIONS:
+    for name, block, subs in [("base", "f1_core as it is", [])] + (ABLATIONS_D59 if old else ABLATIONS):
         if a.only and name != "base" and name not in a.only:
             continue
         s = src

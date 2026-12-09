@@ -1,6 +1,6 @@
-# Phase 4 steps 2a–2c, 3a and 3b — The ALU result path, its operand, the skip flag, the sum through one LUT, and C out of `pcm` (and the board's I/O registered)
+# Phase 4 steps 2a–2c and 3a–3c — The ALU result path, its operand, the skip flag, the sum through one LUT, C out of `pcm`, the result LUT in S3 (and the board's I/O registered)
 
-**Measured 2026-11-27 (2a, 2b), 2026-12-02 (2c), 2026-12-03 (3a) and 2026-12-07 (3b)** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
+**Measured 2026-11-27 (2a, 2b), 2026-12-02 (2c), 2026-12-03 (3a) and 2026-12-07 (3b, 3c)** on linux-aarch64 with OSS CAD Suite 2026-11-01: Yosys 0.70+286
 (slang) and nextpnr-ice40 0.11.1-85-ga2c64799. Standard harness, score sizes, the board's
 1,024-clock start-up hold (64 from step 2d, D-013) (`bench/run.py core`, `bench/score.py`).
 
@@ -21,6 +21,8 @@
 | step 3a, unrolled kernels (x15) | 274 | same build | 113,158 |
 | **step 3b: C out of `pcm`, one flip-flop (D-014)** | **274** | **121.8 / 106.3 MHz (16 seeds)** | **80,467** |
 | step 3b, unrolled kernels (x15) | 274 | same build | 123,717 |
+| **step 3c: the result LUT in S3** | **278** | **127.2 / 113.6 MHz (16 seeds)** | **82,811** |
+| step 3c, unrolled kernels (x15) | 278 | same build | 127,321 |
 
 Steps 2a and 2b together: 73 cells fewer (−20%), the clock 6.7% higher, and the score
 +32.6% against the baseline (+25.5% against the Phase 3 figure, 48,768). In the fit
@@ -460,6 +462,92 @@ path into memory, which any CPU here needs.
   receiver's bit counter (9.7–10.2 ns, about 103 MHz), not the CPU. T5 found the same
   in 14 of 34 earlier builds. So nextpnr's figure no longer describes this design, and the
   chip's limit is 1.57–1.78× it.
+- 12 of 16 placements gave the same limit in all 3 rounds; the other 4 differ by one grid
+  step (3 MHz).
+- Caveats as in T5: one board, room temperature, 4 s per point.
+
+## Step 3c — The ALU's result LUT moves into S3
+
+**Measured 2026-12-07**, same toolchain, the 64-clock start-up hold.
+
+**The change.** After step 3b the slowest path was the add itself (12 of 16 seeds): a
+register read, the operand LUT, the 16-bit carry chain, the adder cell's LUT (a), then the
+result LUT (y = a, v & a, v | a or v ^ a, by k) into the result register. Now a and the
+shift LUT's output v are registered at the end of S2, and the result LUT runs in S3,
+before the write-back choice (`rtl/core/f1_core.sv`, `g_y`). The add path loses a LUT and
+its routing.
+- It is nearly free in cells: a and v are LUT outputs, so each one's flip-flop sits in
+  its LUT's own cell. Only the 4 bits of k need cells of their own.
+- S3 now has two LUTs (result, then write-back) before the register file's write data.
+  That path is short: it starts at flip-flops, not at a BRAM read and a carry chain.
+- The ISA and the clocks per instruction do not change.
+
+**Result** (16 seeds, `bench/run.py core fit_core`, `bench/score.py`):
+
+| `f1_core` | Cells | LUT / carry / FF | Fmax median / worst | Score |
+|---|---:|---|---|---:|
+| step 3b | 274 | 217 / 47 / 113 | 121.8 / 106.3 MHz | 80,467 |
+| **step 3c** | **278** | 217 / 47 / 133 | **127.2 / 113.6 MHz** | **82,811** |
+
++4.4% on the median clock and +6.9% on the worst seed, for 4 cells: **+2.9% on the
+score**. Fit harness 338 → 341 cells. Board design 383 → 387 cells (nextpnr 118.3 /
+107.5 MHz, was 114.2 / 108.5).
+
+**On the other platforms** (workflow `core-platforms` on a throwaway branch, the same
+commit): the gain is below 3%, so it was checked there before adopting it
+(`docs/process.md`, "Platforms").
+
+| | linux-aarch64 | linux-x86_64 | darwin-arm64 |
+|---|---:|---:|---:|
+| step 3b | 80,467 | 80,467 | 78,552 |
+| step 3c | 82,811 (+2.9%) | 82,258 (+2.2%) | 80,716 (+2.8%) |
+
+**Checks:** `make sim lint` pass; lockstep against the C ISS, 0 mismatches on all 10
+programs.
+
+**Proofs** (`formal/run.py --startup 64`, then `--leaks`; same toolchain): Theorems 1–3
+proven for every thread, every cover reached; all 8 planted leaks caught (32 runs). Leak
+L5's patch now forwards the registered sum `a3` (the RTL has no `y` in S2 any more). One run,
+L3 on thread 1, was killed by the board's out-of-memory killer with three solvers running at
+once; run again alone, it is caught (step 71, 5.3 h).
+
+### What limits the clock after step 3c
+The add is the slowest path in 1 seed of 16.
+
+| Path | Seeds (of 16) | Delay |
+|---|---:|---|
+| register read → load/store offset adder → the score harness's LED decode → LED enable | 10, among them the worst (seed 10) | 7.66–8.81 ns |
+| instruction (ROM read) → decode → the ALU controls' flip-flops (set/reset) or the register file's read address | 4 | 7.84–7.96 ns |
+| register read → zero test → skip flag → `pcm` write data | 1 | 7.77 ns |
+| the add, into C (`cf3`) | 1 | 7.80 ns |
+
+**The score harness's LED port** is not the core: it is `bench/rtl/bench_top.sv`'s
+`if (dwe && &dwa) led <= dwd[4:0]`, the same pattern the board had before its I/O was
+registered. A probe registered it (as the board now does): 283 cells, 128.7 / 114.0 MHz,
+score **82,301**, lower than without it. Behind it the skip path to `pcm` takes over (7 of
+the 8 slowest seeds) at about the same clock, so the 5 extra cells do not pay. Not adopted; the harness
+is unchanged.
+
+## On the board (after step 3c)
+
+Run 2026-12-07 on the same iCEstick, with the board's I/O registered.
+- **12 MHz:** `make prog D=sloputron`; `make uart-test` 3 times: 4,096 bytes, 0 bad chunks
+  each. The banner is correct after 5 restarts.
+- **Board design:** 383 → 387 cells (16 seeds; nextpnr 118.3 / 107.5 MHz).
+- **Clock limits, T5's method** (`scripts/t5_limits.py --dir build/t5_3c`, results in
+  `step3c_limits.csv`, 18:13–20:55): 16 placements built at 132 MHz, 3 rounds each.
+
+| | cells (with PLL) | nextpnr median | limit median | limit range | limit mean |
+|---|---:|---:|---:|---|---:|
+| step 3b, I/O registered | 409 | 103.1 MHz | 171 MHz | 162–183 | 171.0 MHz |
+| **step 3c** | 413 | 103.1 MHz | **175.5 MHz** | 153–189 | **172.3 MHz** |
+
+- **No change the method can see.** The mean limit is 1.3 MHz higher, 95% bootstrap
+  interval −4.9 to +7.5 MHz, permutation test p = 0.73. The core's nextpnr clock rose
+  4.4%, about 7.5 MHz at this level, which is near the edge of what 16 placements
+  resolve; the spread of the placements is wider than before (153–189).
+- nextpnr's figure is still the UART receiver's counter in every placement, so it says
+  nothing about which path limits the chip.
 - 12 of 16 placements gave the same limit in all 3 rounds; the other 4 differ by one grid
   step (3 MHz).
 - Caveats as in T5: one board, room temperature, 4 s per point.
