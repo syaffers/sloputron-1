@@ -10,3 +10,4 @@ date,commit,step,cells,fmax_median,fmax_worst,score,seeds,toolchain,platform,mar
 2026-12-03,0f8bc16,2d,271,105.4,101.43,70375,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"start-up hold measured, 1024 -> 64 clocks (D-013)"
 2026-12-03,19f6826+,3a,274,111.45,106.22,73600,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,the ALU sum passes one LUT; shift chosen beside the adder (shr = v & (rd + ~rd))
 2026-12-07,aac3a99+,3b,274,121.85,106.29,80467,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,C out of pcm: one flip-flop carries it from a thread's S3 to its next S0 (D-014)
+2026-12-07,5ffe253+,3c,278,127.23,113.56,82811,16,oss-cad-suite-20261101;yosys-0.70+286;nextpnr-0.11.1-85-ga2c64799,linux-aarch64,,"the ALU's result LUT moves into S3, beside the write-back choice"

@@ -172,11 +172,19 @@ def panel(rows, key, box, title, sub, color, up, th, rng, unit="", worst=None, f
         v += step
     o += markers(rows, xs, top, ph, th, mark_labels, rng)
     prev = None
-    for i, r in enumerate(rows):                 # step names; the date when it changes
-        o.append(text(xs[i], top + ph + 17, r["step"], th, 12, th["fg"], "middle"))
-        if r["date"] != prev:
-            o.append(text(xs[i], top + ph + 32, r["date"][5:], th, 10.5, anchor="middle"))
-            prev = r["date"]
+    # step names; the date when it changes. When the points are too close for the names,
+    # every other name drops a line, and the dates go below both lines.
+    # A date too close to the last one drawn is left out.
+    crowded = len(xs) > 1 and xs[1] - xs[0] < 46
+    last_x = -1e9
+    for i, r in enumerate(rows):
+        o.append(text(xs[i], top + ph + 17 + (13 * (i % 2) if crowded else 0), r["step"], th, 12,
+                      th["fg"], "middle"))
+        if r["date"] != prev and xs[i] - last_x >= 40:
+            o.append(text(xs[i], top + ph + (45 if crowded else 32), r["date"][5:], th, 10.5,
+                          anchor="middle"))
+            last_x = xs[i]
+        prev = r["date"]
     if worst:
         w = [(xs[i], y(v)) for i, v in enumerate(wv)]
         o.append(f'<path d="{wobble(w, rng, 1.0)}" stroke="{color}" stroke-width="1.6" '

@@ -44,11 +44,13 @@ LEAKS = {
                        f"r{f}[(th3 == 2'd{(j + 1) % 4} && rd3 == 4'd15) ? 6'd{16 * j + 15} : {{th3, rd3}}] <= wd;")
                       for f in ("fa", "fb")]),
     "L5": ("t3", "forwarding that ignores the thread: S1 takes S3's result when the register numbers match",
-           [("    logic [15:0]   y3;\n    logic          we3, ld3, cf3;\n    logic [3:0]    rd3;\n", ""),
+           [("    logic [15:0]   a3, v3;                          // in the cells of their LUTs' flip-flops\n"
+             "    logic [1:0]    kl3, kh3;\n    logic          we3, ld3, cf3;\n    logic [3:0]    rd3;\n", ""),
             ("    logic [TB-1:0] th = '0;\n",
-             "    logic [TB-1:0] th = '0;\n    logic [15:0] y3;\n    logic we3, ld3, cf3;\n    logic [3:0] rd3;\n"),
+             "    logic [TB-1:0] th = '0;\n    logic [15:0] a3, v3;\n    logic [1:0] kl3, kh3;\n"
+             "    logic we3, ld3, cf3;\n    logic [3:0] rd3;\n"),
             ("xd    <= rfa[{th1, insn[11:8]}];",
-             "xd    <= (we3 && g3 && rd3 == insn[11:8]) ? y3 : rfa[{th1, insn[11:8]}];")]),
+             "xd    <= (we3 && g3 && rd3 == insn[11:8]) ? a3 : rfa[{th1, insn[11:8]}];")]),
     "L6": ("t2", "the next PC skips one instruction when another thread stored on the clock before",
            [("    logic [TB-1:0] th = '0;\n",
              "    logic [TB-1:0] th = '0;\n    logic st_o = 1'b0;\n    always_ff @(posedge clk) st_o <= dwe;\n"),

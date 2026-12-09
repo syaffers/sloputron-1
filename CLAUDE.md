@@ -87,7 +87,7 @@ docs/phase0/              baselines.md, bibliography.md, tricks.md, shortlist.md
 docs/phase1/bringup.md    board bring-up steps and checklist
 docs/phase2/              Phase 2 experiments (j1a_bram.md, primitives.md, skeletons.md)
 docs/phase3/              Phase 3: summary.md (outcome, lessons), benchmarks.md (D-002 kernels, ISA 1.0 study), board.md (the CPU on the iCEstick, PLL sweep), board_sweep.csv, verification.md (C ISS, lockstep)
-docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation), alu.md (steps 2a-2c, 3a and 3b, board sweeps), hold.md (step 2d), board_sweep.csv, step2c_limits.csv, step3a_limits.csv, step3b_limits.csv (step3b_4ff_limits.csv: the replaced 4-flip-flop version), board_io_limits.csv (I/O registered), hold_tests.csv
+docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown.md (step 0 score of the real core, step 1 ablation, the ablation after step 3c), alu.md (steps 2a-2c and 3a-3c, board sweeps), hold.md (step 2d), summary.md (outcome, lessons), board_sweep.csv, step2c_limits.csv, step3a_limits.csv, step3b_limits.csv (step3b_4ff_limits.csv: the replaced 4-flip-flop version), board_io_limits.csv (I/O registered), step3c_limits.csv, hold_tests.csv
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
@@ -95,7 +95,7 @@ docs/research/t7_isa_search.md  T7: the ISA search (D-011); bench/t7/ = superopt
 docs/decisions/           decision record index
 baselines/                uniform harnesses for third-party cores + build.sh + results CSVs
 prims/                    primitive cost table: prims.sv, run.py (harness + 16-seed sweep), prims.csv
-bench/                    benchmark cores: Phase 3 copies (F1, F5; ISA v3 + D-008 extensions X) and, from Phase 4, f1_core itself (variant `core`): rtl/, sim/, kernels.py (assembler, kernels, reference interpreter), run.py (16-seed sweep -> bench.csv), score.py (figure of merit -> score.csv), ablate.py (cells per block -> ablate.csv)
+bench/                    benchmark cores: Phase 3 copies (F1, F5; ISA v3 + D-008 extensions X) and, from Phase 4, f1_core itself (variant `core`): rtl/, sim/, kernels.py (assembler, kernels, reference interpreter), run.py (16-seed sweep -> bench.csv), score.py (figure of merit -> score.csv), ablate.py (cells per block -> ablate_3c.csv; --rev d59bb57 -> ablate.csv, step 1)
 skel/                     F1–F5 datapath skeletons: rtl/, sim/ (crc16 + hazard tests), asm.py (+ reference interpreter), run.py (16-seed sweep), skel.csv
 scripts/pnr_sweep.py      multi-seed nextpnr sweep -> LC, BRAM, Fmax median/worst/best (JSON/CSV)
 scripts/report.py         append results.csv rows; scripts/check_results.py = CI gate
@@ -176,8 +176,10 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
     - `make sim-lockstep` checks every RTL instruction against it: demo, stress and 8
       random ROMs, 0 mismatches;
     - all 9 planted bugs were caught.
-- **Phase 4 (in progress): optimise cells and clock** (`docs/phase4/plan.md`). The ISA
-  stays at 1.0.
+- **Phase 4 (done, 2026-12-08): optimise cells and clock** (`docs/phase4/plan.md`; outcome
+  and lessons: `docs/phase4/summary.md`). The ISA stays at 1.0. Result: **278 LC,
+  127.2 / 113.6 MHz, score 82,811** (1.79× the step 0 baseline); board 387 LC, chip limit
+  median 175.5 MHz.
   0. Done: the real core (`f1_core`, with its start-up hold) is 374 LC, 95.4 / 90.7 MHz,
      score 46,175 (`bench/run.py core`). D-009: it is the Phase 4 baseline.
   1. Done: `docs/phase4/breakdown.md` (`bench/ablate.py`). ALU result multiplexer 102 LC,
@@ -220,8 +222,16 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
        one clock later. Board 383 LC, 114.2 / 108.5 MHz; limit median 150 → **171 MHz**
        (162–183, p < 0.001; `docs/phase4/board_io_limits.csv`). nextpnr's board figure is
        now the UART receiver's counter in every placement. Score unchanged.
-     - Now limiting the core: the add itself, carry chain into the result register (12
-       seeds), and the harness's LED decode (4, with the worst seed).
+     - 3c done (2026-12-07): the ALU's result LUT moves into S3, beside the write-back
+       choice: **278 LC, 127.2 / 113.6 MHz, score 82,811** (+2.9%; +2.2% x86_64, +2.8%
+       darwin-arm64). Board 387 LC; limit median 175.5 MHz (153-189), not distinguishable
+       from 171 (p = 0.73; `docs/phase4/step3c_limits.csv`). Registering the score
+       harness's LED write (now 10 seeds' limit) gives 82,301: not adopted.
+     - 3d (8 threads, a 5th stage) dropped, and the score keeps nextpnr's clock with the
+       chip's beside it (owner, D-015, 2026-12-08).
+     - Ablation after 3c (`breakdown.md`, `bench/ablate.py`, `bench/ablate_3c.csv`): ALU
+       logic + shift LUTs 44, write-back 24, next PC 23, constant register 19, hold 17;
+       each is an ISA function at 1-2 LUTs per bit.
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).
   - **T5 is done** (`t5_timing.md`, `scripts/t5_limits.py`):
     - in 14 of 34 earlier board builds, nextpnr's figure came from the UART receiver's

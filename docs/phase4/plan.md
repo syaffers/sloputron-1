@@ -98,17 +98,17 @@ moved it: by step 2d the add itself, ending at the result register, was the slow
 |---|---|---|---|
 | a | **The sum through one LUT** (added 2026-12-03) | The shift choice moves before the last LUT and reads only the register; `shr` becomes v & (rd + ~rd). **Done:** 274 cells, 111.5 / 106.2 MHz, score 73,600 (+4.6%); board limit median 147 → 154.5 MHz (`alu.md`). | — |
 | b | **C out of `pcm`** (was a) | The carry out is registered at the end of S2 and handed on in S3. The thread's next instruction first needs C at the end of its next S0, a clock later, so there is no hazard. `pcm` then holds only {K, PC}, and the adder no longer feeds a BRAM write. **Accepted by the owner as 4 flip-flops, 2026-12-03; done 2026-12-07 with one** (D-014): C travels with its thread, so one flip-flop carries it from S3 to S0. 274 cells, 121.8 / 106.3 MHz, score 80,467 (+9.3%) (`alu.md`). | — |
-| c | **The next limit** (was b) | After (b) it is the add itself, the 16-bit carry chain into the result register (12 seeds); the harness's LED decode sets the worst seed (4). The skip test is not on it. | to be measured |
-| d | **8 threads and a 5th stage** (was c) | Only if (b) and (c) are not enough. Phase 3 measured 8 threads at +13 cells and no faster, but that was without splitting any path. One program would run at an eighth of the clock instead of a quarter. The score counts all copies, so this does not lower it. | unknown |
+| c | **The next limit** (was b) | After (b) it was the add itself, the 16-bit carry chain into the result register (12 seeds). **Done 2026-12-07:** the ALU's result LUT moves into S3, beside the write-back choice; a and v are registered in their own LUTs' cells. 278 cells, 127.2 / 113.6 MHz, score 82,811 (+2.9%; +2.2% on linux-x86_64, +2.8% on darwin-arm64). The add now limits 1 seed of 16 (`alu.md`, "Step 3c"). | — |
+| d | **8 threads and a 5th stage** (was c) | Only if (b) and (c) are not enough. Phase 3 measured 8 threads at +13 cells and no faster, but that was without splitting any path. One program would run at an eighth of the clock instead of a quarter. **Dropped (owner, 2026-12-08):** its reason, the add path, is gone after (c); the limits are now spread over the score harness's LED port, the decode and the skip path. | — |
 | — | **The board's I/O decode** (added 2026-12-07) | On the board, after (b), nextpnr's slowest path ran through the I/O decode into the UART's enables, and the chip's limit did not follow the core (150 MHz). **Done:** the decode is registered, side effects one clock later: board 383 cells, limit median 150 → **171 MHz** (`alu.md`, "The board's I/O registered"). A board change; the score is unchanged. | — |
-| — | The harness's LED decode (probe P2, `alu.md`) | Registering the harness's LED write gained nothing while C → `pcm` was the limit. After (b) it sets the worst seed (106.3 MHz; 114.7 without it), not the median. A harness change, so it moves the score's worst seed only; open. | — |
+| — | The harness's LED decode (probe P2, `alu.md`) | Registering the harness's LED write gained nothing while C → `pcm` was the limit. After (c) it is the slowest path in 10 seeds, but registering it (5 cells) gives a lower score, 82,301 against 82,811: the skip path takes over at about the same clock (`alu.md`, "Step 3c"). **Not adopted;** the harness is unchanged. | — |
 
 **Owner decisions:**
 - **(b) keeps state in flip-flops,** a small exception to "state belongs in BRAM":
   accepted 2026-12-03 as 4 bits; built with 1 (D-014);
-- **(d) halves the speed of a single program.**
+- **(d) halves the speed of a single program:** dropped, 2026-12-08.
 
-Both get decision records.
+Decision records: (b) D-014; (d) and the clock the score uses, D-015.
 
 ## Alongside (small, any time)
 - **Program loading with `icebram`:** swap the ROM contents in a built bitstream, in about
