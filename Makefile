@@ -29,6 +29,8 @@ else
 PORT   ?= /dev/ttyUSB1
 endif
 D      ?= blinky
+# P:     the program in sloputron's ROM for `make bit` / `make prog` (programs/P.s)
+P      ?= demo
 NOTE   ?=
 
 # ---- design registry: top module = design name ---------------------------------
@@ -38,12 +40,24 @@ blinky_SRC    := rtl/board/blinky.sv
 uart_echo_SRC := rtl/board/uart_echo.sv rtl/lib/uart_rx.sv rtl/lib/uart_tx.sv
 uart_echo_TB  := sim/uart_echo_tb.sv
 
-# The CPU (D-006, D-007): F1 core + ROM + RAM + hardware UART, running programs/demo.s
+# The CPU (D-006, D-007): F1 core + ROM + RAM + hardware UART.
+# On the board it runs at 90 MHz from the PLL (D-016; icepll -i 12 -o 90: DIVR 0, DIVF 59,
+# DIVQ 3, FILTER 1), below nextpnr's figure for every seed. The simulations keep the RTL's
+# 12 MHz default. The ROM is built with a random placeholder (icebram -g); each program is
+# written into the placed design by icebram, without a rebuild: build/sloputron-P.bin.
 sloputron_SRC := rtl/core/isa_pkg.sv rtl/core/f1_core.sv rtl/board/sloputron.sv \
                  rtl/lib/uart_rx.sv rtl/lib/uart_tx.sv rtl/lib/sb_pll40_core.sv
 sloputron_TB  := sim/sloputron_tb.sv
-$(B)/sloputron/synth.json sim-sloputron: $(B)/programs/demo.hex
-sim-sloputron: $(B)/programs/stress.hex
+ROM_SEED      := $(B)/programs/rom_seed.hex
+sloputron_GEN := -G CLK_HZ=90000000 -G PLL_DIVR=0 -G PLL_DIVF=59 -G PLL_DIVQ=3 -G PLL_FILTER=1 \
+                 -G ROM=\"$(ROM_SEED)\"
+$(B)/sloputron/synth.json: $(ROM_SEED)
+sim-sloputron: $(B)/programs/demo.hex $(B)/programs/stress.hex
+
+# The ROM's placeholder: 2048 random words (fixed seed), so that icebram finds its 8 blocks
+$(ROM_SEED):
+	@mkdir -p $(@D)
+	icebram -g -s 1 16 2048 > $@
 
 # Programs: programs/NAME.s -> build/programs/NAME.hex (+ .lst), by the spec-driven assembler
 $(B)/programs/%.hex: programs/%.s isa/isa.toml isa/isa.py isa/asm.py
@@ -105,6 +119,7 @@ help:
 	@echo "make bits                  bitstreams for all designs -> build/<design>.bin (seed $(SEED))"
 	@echo "make bit  D=uart_echo      one bitstream"
 	@echo "make prog D=uart_echo      flash it with iceprog (board on this machine)"
+	@echo "make prog D=sloputron P=stress   the CPU with programs/stress.s (icebram, no rebuild)"
 	@echo "make uart-test PORT=...    loopback test against uart_echo on the board"
 	@echo "make sim                   self-checking Verilator testbenches (runs isa-test first)"
 	@echo "make isa                   regenerate docs/isa/isa.md and rtl/core/isa_pkg.sv from isa/isa.toml"
@@ -134,7 +149,7 @@ formal-leaks:
 $(B)/%/synth.json: $$($$*_SRC)
 	@mkdir -p $(@D)
 	yosys -q -m slang -l $(@D)/yosys.log \
-	  -p "read_slang $($*_SRC) --top $*; synth_ice40 -top $* -json $@"
+	  -p "read_slang $($*_SRC) --top $* $($*_GEN); synth_ice40 -top $* -json $@"
 
 # ---- place & route + bitstream (single seed) ---------------------------------------
 $(B)/%/top.asc: $(B)/%/synth.json $(PCF)
@@ -144,12 +159,21 @@ $(B)/%/top.asc: $(B)/%/synth.json $(PCF)
 	f=[v['achieved'] for k,v in r['fmax'].items()];\
 	print('$*: %d/%d LC, %d BRAM, Fmax %.1f MHz (seed $(SEED))'%(u['ICESTORM_LC']['used'],u['ICESTORM_LC']['available'],u['ICESTORM_RAM']['used'],min(f) if f else 0))"
 
+# sloputron with program P: the placed design, its ROM swapped by icebram (about 1 s)
+$(B)/sloputron-%.asc: $(B)/sloputron/top.asc $(B)/programs/%.hex $(ROM_SEED)
+	icebram $(ROM_SEED) $(B)/programs/$*.hex < $< > $@
+$(B)/sloputron-%.bin: $(B)/sloputron-%.asc
+	icepack $< $@
+$(B)/sloputron.bin: $(B)/sloputron-demo.bin
+	cp $< $@
+
 $(B)/%.bin: $(B)/%/top.asc
 	icepack $< $@
 
+BIN = $(B)/$(strip $(D))$(if $(filter sloputron,$(strip $(D))),-$(strip $(P))).bin
 bits: $(DESIGNS:%=$(B)/%.bin)
-bit:  $(B)/$(strip $(D)).bin
-prog: $(B)/$(strip $(D)).bin
+bit:  $(BIN)
+prog: $(BIN)
 	iceprog $<
 
 # ---- multi-seed sweep, results.csv ---------------------------------------------

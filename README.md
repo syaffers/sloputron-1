@@ -20,7 +20,7 @@ pinned open-source toolchain (OSS CAD Suite 2026-11-01).
 | | Cells | Clock (nextpnr, 16 seeds, median / worst) |
 |---|---:|---|
 | The core, as scored (score **82,811**: iterations/s per 1000 cells, D-002 kernels) | 278 | 127.2 / 113.6 MHz |
-| The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs | 387 of 1,280 | 118.3 / 107.5 MHz |
+| The whole CPU on the board: core, 4 KB ROM, 2 KB RAM, UART, LEDs, PLL (runs at 90 MHz) | 407 of 1,280 | 117.6 / 109.0 MHz |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/progress-core-dark.svg">
@@ -39,13 +39,14 @@ dashed line means the points on either side are not like for like:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/progress-board-dark.svg">
-  <img alt="The whole CPU on the board: measured clock limit 114 to 175.5 MHz, cells 461 to 387" src="docs/progress-board-light.svg">
+  <img alt="The whole CPU on the board: measured clock limit 114 to 175.5 MHz, cells 461 to 407" src="docs/progress-board-light.svg">
 </picture>
 
 The clock is measured on the chip with the PLL ([data](docs/progress_board.csv)). Until
 step 2b it is the highest clock that all 3 builds pass. From **T5 method** on, it is the
-median over 16 placements, each run up to its own limit. Both charts are redrawn by
-`make progress`.
+median over 16 placements, each run up to its own limit. From **PLL 90 MHz** (D-016) the
+board design includes the PLL and runs from it by default (20 cells more). Both charts are
+redrawn by `make progress`.
 
 **Phase 4 is done** ([summary](docs/phase4/summary.md)): the core went from 374 cells and a
 score of 46,175 to **278 cells and 82,811** (1.79×), with the ISA unchanged. Each step's
@@ -65,6 +66,9 @@ workflow `core-platforms` reruns it on demand).
   ([baselines](docs/phase0/baselines.md)).
 
 **Latest:**
+- The board now runs at 90 MHz from the PLL by default (was 12 MHz), and a new program is
+  loaded in 0.3 s with icebram instead of a 27 s rebuild: `make prog D=sloputron P=stress`
+  ([D-016](docs/decisions/D-016-board-pll-icebram.md)).
 - Phase 4 step 3c: the ALU's result LUT moved into the next pipeline stage, off the add's
   path. 4 cells more, clock +4.4%, score **82,811** (+2.9%; +2.2–2.8% on the other
   platforms). On the chip, 171 → 175.5 MHz, within the noise ([details](docs/phase4/alu.md)).
@@ -75,14 +79,16 @@ workflow `core-platforms` reruns it on demand).
 - Research: T1 (timing isolation) and T5 (nextpnr against the chip) are done; T7 found no
   faster ISA in its space ([threads](docs/research/threads.md)).
 
-**Next:** the owner picks the next phase or research thread.
+**Next:** research thread T2, I/O done by a thread instead of hardware, starting with a
+software UART transmitter ([threads](docs/research/threads.md)).
 
 ## Quick start (Debian or macOS)
 ```
 scripts/setup_debian.sh        # or scripts/setup_macos.sh; installs the pinned toolchain
 make sim lint                  # all simulations, the ISS and the lockstep check
 make formal                    # the T1 proofs (SymbiYosys)
-make prog D=sloputron          # build and flash the CPU (board on this machine)
+make prog D=sloputron          # build and flash the CPU at 90 MHz (board on this machine)
+make prog D=sloputron P=stress # another program: icebram swaps it in, no rebuild (D-016)
 make uart-test                 # echo test through the board's UART
 make help                      # everything else
 ```

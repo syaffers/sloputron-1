@@ -138,7 +138,8 @@ Cost of the PLL option:
 ## How to run it
 ```
 make sim-sloputron                  # simulation: banner + echo at ±2% baud
-make prog D=sloputron               # flash (board on this machine)
+make prog D=sloputron               # flash the demo (board on this machine; 90 MHz, D-016)
+make prog D=sloputron P=stress      # another program, written in by icebram without a rebuild
 make uart-test                      # 4096-byte echo through thread 0
 scripts/board_sweep.py --mhz 12,90,120 --seed 1   # clock sweep (builds, flashes, checks)
 isa/asm.py programs/demo.s -o build/programs/demo.hex --list build/programs/demo.lst

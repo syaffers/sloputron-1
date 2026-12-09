@@ -112,9 +112,10 @@ Decision records: (b) D-014; (d) and the clock the score uses, D-015.
 
 ## Alongside (small, any time)
 - **Program loading with `icebram`:** swap the ROM contents in a built bitstream, in about
-  3 s instead of a 40 s rebuild. It speeds up every board test above.
+  3 s instead of a 40 s rebuild. It speeds up every board test above. **Done (D-016,
+  2026-12-09):** 0.3 s, `make prog D=sloputron P=<program>`.
 - **Board clock:** run the board design from the PLL by default, for example at 90 MHz,
-  within nextpnr's figure.
+  within nextpnr's figure. **Done (D-016, 2026-12-09):** 90 MHz; 407 cells.
 - **Formal checks (SymbiYosys):** worth adding if step 3 changes the pipeline. Two
   properties:
   - one thread can never change another's state;
