@@ -214,9 +214,12 @@ sim-%:
 	  || { cat $(B)/sim-$*.log; exit 1; }
 	set -o pipefail; $(call RUN_TIMEOUT,300) $(B)/sim/$*/V$*_tb | grep -v '^- '
 
-lint: $(DESIGNS:%=lint-%) $(UNITS:%=lint-%)
+lint: $(DESIGNS:%=lint-%) $(UNITS:%=lint-%) lint-sloputron-softtx
 lint-%:
 	verilator --lint-only $(VWARN) --top-module $* $($*_SRC)
+# T2: the board design with the UART transmitter replaced by a pin a thread drives
+lint-sloputron-softtx:
+	verilator --lint-only $(VWARN) --top-module sloputron -GSOFT_TX=1 $(sloputron_SRC)
 
 # ---- board ------------------------------------------------------------------------
 uart-test:

@@ -1,0 +1,26 @@
+# D-017 — Take up research thread T2: I/O done by threads instead of hardware
+
+**Status:** accepted by the owner, 2026-12-09 (proposed by Claude in
+`docs/research/threads.md` and after Phase 4, `docs/phase4/summary.md`).
+**Builds on:** D-004 (the UART is not scored), D-007 (the hardware UART), D-010 / T1 (every
+thread finishes one instruction every 4 clocks, proven), D-016 (90 MHz, icebram).
+
+## Context
+Phase 4 is closed (D-015). The owner picks what comes next. Of the open threads, T2 asks
+how much of the board's I/O hardware a thread can replace, by driving the pins itself with
+exact timing. It follows the project's rule "prefer removing hardware to adding it", and
+T1 has already proven the property it needs: a thread's timing does not depend on what the
+other threads do.
+
+## Decision
+- **T2 is taken up as research.** The first experiment is a UART transmitter as a thread,
+  with no transmitter hardware (`docs/research/t2_soft_io.md`, `scripts/t2_softtx.py`).
+- The board design gets a parameter, `SOFT_TX`, default 0. With 1, a store to `UART_TX`
+  sets the TX pin from bit 0 of the data, and the hardware transmitter is gone. With 0 the
+  design is the same logic as before.
+- Adopting a software UART on the board (changing the demo, removing the hardware for
+  good, or changing the I/O map) is a separate decision for the owner.
+
+## Consequences
+- The score does not change either way: the UART is not scored (D-004).
+- Further T2 experiments (a receiver, other protocols) are recorded in `t2_soft_io.md`.
