@@ -4,15 +4,14 @@
 #   linux-aarch64: the platform the steps were measured on; it should reproduce
 #                  docs/progress.csv exactly, which checks the method
 #   linux-x86_64, darwin-arm64: the platforms CI runs on
-# docs/process.md, "Platforms", records the results. Runs on demand, and when this file
-# changes.
+# docs/process.md, "Platforms", records the results (docs/phase4/core_platforms.csv).
+# Runs only on demand (Actions tab, or `gh workflow run core-platforms.yml`): it is 21 jobs
+# of about 15 minutes, and a push trigger re-ran them on every branch that brought this
+# file in.
 name: core-platforms
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - .github/workflows/core-platforms.yml
 
 jobs:
   measure:

@@ -49,7 +49,8 @@ median over 16 placements, each run up to its own limit. Both charts are redrawn
 
 **Phase 4 is done** ([summary](docs/phase4/summary.md)): the core went from 374 cells and a
 score of 46,175 to **278 cells and 82,811** (1.79×), with the ISA unchanged. Each step's
-gain holds on Linux x86, Linux ARM and macOS ([table](docs/process.md#platforms)).
+gain holds on Linux x86, Linux ARM and macOS ([table](docs/process.md#platforms); the
+workflow `core-platforms` reruns it on demand).
 
 - **On the board** it prints a banner and echoes bytes over the UART. With the PLL it runs
   a self-checking stress test correctly up to 175.5 MHz (median over 16 placements;
