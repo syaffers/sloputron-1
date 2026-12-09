@@ -66,6 +66,9 @@ workflow `core-platforms` reruns it on demand).
   ([baselines](docs/phase0/baselines.md)).
 
 **Latest:**
+- CI no longer fails when its nextpnr speed differs from the one recorded here: the same
+  design places up to 5% differently on another platform, and the check had failed four
+  times on that alone. Cell counts stay exact ([D-018](docs/decisions/D-018-ci-fmax-information.md)).
 - T2, I/O done by threads: a UART transmitter written as a thread, with one flip-flop
   instead of the 36-cell hardware. On the board it sends correctly at every rate from
   115,200 baud to 12 Mbaud, 98.7 million bytes without an error
