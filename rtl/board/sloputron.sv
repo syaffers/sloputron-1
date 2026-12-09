@@ -23,6 +23,10 @@ module sloputron #(
     parameter int    PLL_FILTER   = 0,
     /* verilator lint_on UNUSEDPARAM */
     parameter string ROM          = "build/programs/demo.hex",
+    // T2 (docs/research/t2_soft_io.md): 1 = no UART transmitter. A store to UART_TX sets the
+    // TX pin from bit 0 of the data, and a thread times the bits itself; UART_STATUS bit 0
+    // (busy) reads 0.
+    parameter bit    SOFT_TX      = 0,
     // The start-up hold (f1_core), in clocks, a power of 2: at least 5.33 us (64 clocks at
     // 12 MHz). On the board the RAMs read wrong after 1.33 us and right after 2.67 us
     // (docs/phase4/hold.md, D-013). scripts/hold_test.py sets it to measure.
@@ -96,7 +100,9 @@ module sloputron #(
     uart_rx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx (.clk(cclk), .rx(uart_rx), .data(rx_data), .valid(rx_valid));
     // I/O side effects, one clock after the core's access
     logic       tx_go = 1'b0, led_go = 1'b0, rx_clr = 1'b0;
+    /* verilator lint_off UNUSEDSIGNAL */            // SOFT_TX uses bit 0 only
     logic [7:0] io_wd;
+    /* verilator lint_on UNUSEDSIGNAL */
     always_ff @(posedge cclk) begin
         tx_go  <= io_wr && dwa[1:0] == IO_UART_TX[1:0];
         led_go <= io_wr && dwa[1:0] == IO_LED[1:0];
@@ -104,8 +110,15 @@ module sloputron #(
         // a byte arriving on this clock wins over the read, as it would have before
         rx_clr <= dre && io_rd && daddr[1:0] == IO_UART_RX[1:0] && !rx_valid;
     end
-    uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_tx (
-        .clk(cclk), .start(tx_go && !tx_busy), .data(io_wd), .tx(uart_tx), .busy(tx_busy));
+    generate if (SOFT_TX) begin : g_soft_tx
+        logic pin = 1'b1;                               // the line idles high
+        always_ff @(posedge cclk) if (tx_go) pin <= io_wd[0];
+        assign uart_tx = pin;
+        assign tx_busy = 1'b0;
+    end else begin : g_uart_tx
+        uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_tx (
+            .clk(cclk), .start(tx_go && !tx_busy), .data(io_wd), .tx(uart_tx), .busy(tx_busy));
+    end endgenerate
 
     always_ff @(posedge cclk) begin
         if (rx_valid) begin                         // a new byte wins over a clearing read
