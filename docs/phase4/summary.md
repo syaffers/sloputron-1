@@ -108,5 +108,5 @@ the harness's LED write did not pay.
   phase.
 - Open research threads (`docs/research/threads.md`): T2 (I/O as software threads), T3
   (code out of flash), T4 (width × threads), T6 (redundant threads).
-- Alongside, still open (`plan.md`): program loading with `icebram`, the board clock from
-  the PLL by default.
+- Alongside (`plan.md`): program loading with `icebram` and the board clock from the PLL
+  by default were done after the phase closed (D-016, 2026-12-09).

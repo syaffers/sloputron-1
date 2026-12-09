@@ -63,8 +63,8 @@ entirely in an iCE40HX1K-TQ144.
   decode header and the docs, and it drives the assembler (customasm dropped, D-008).
 - The C99 cycle-counting ISS (`iss/`) checks the RTL in Verilator lockstep through the
   RVFI-style retirement port of `f1_core` (`docs/phase3/verification.md`).
-- SymbiYosys formal proofs (T1, `formal/`, `make formal`). Planned: icebram + iceprog for
-  program loading.
+- SymbiYosys formal proofs (T1, `formal/`, `make formal`). Programs are loaded with icebram
+  (D-016): `make prog D=sloputron P=<program>`.
 - nextpnr flags: `--hx1k --package tq144 --freq 100 --timing-allow-fail`, seeds 1..16.
 
 ## Layout
@@ -113,6 +113,7 @@ scripts/fetch_*.sh        pinned toolchain and baseline sources (into tools/ and
 ```
 make help                         # all targets
 make bits / make prog D=uart_echo # build / flash (board machine only)
+make prog D=sloputron P=stress    # the CPU (90 MHz, PLL) with programs/stress.s, swapped in by icebram
 make sim lint                     # before every commit (sim also runs isa-test)
 make isa                          # after editing isa/isa.toml: regenerate docs/isa/isa.md, rtl/core/isa_pkg.sv, iss/isa_gen.h
 make iss                          # C ISS -> build/iss/slp-iss (make sim runs iss-test and sim-lockstep)
@@ -232,6 +233,9 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
      - Ablation after 3c (`breakdown.md`, `bench/ablate.py`, `bench/ablate_3c.csv`): ALU
        logic + shift LUTs 44, write-back 24, next PC 23, constant register 19, hold 17;
        each is an ISA function at 1-2 LUTs per bit.
+- **After Phase 4 (D-016, 2026-12-09):** the board runs from the PLL at 90 MHz by default
+  (407 LC, 117.6 / 109.0 MHz; the RTL default stays 12 MHz for simulation), and programs
+  are loaded with icebram in 0.3 s (`make prog D=sloputron P=<program>`). Next: T2 (owner).
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).
   - **T5 is done** (`t5_timing.md`, `scripts/t5_limits.py`):
     - in 14 of 34 earlier board builds, nextpnr's figure came from the UART receiver's

@@ -56,8 +56,8 @@ OSS CAD Suite 2026-11-01 linux-arm64).
 - [x] uart_echo: `make uart-test` PASS (4096 bytes, 0 bad chunks)
 - [x] UART device is `/dev/ttyUSB1` (Linux)
 - [x] `iceprog` time for a full flash (32,220-byte bitstream, erase + program + verify): 2.6 s
-- [ ] `icebram` round trip, to be done with the first design that has a program BRAM
-      (Phase 2/3)
+- [x] `icebram` round trip (2026-12-09, D-016): `make prog D=sloputron P=stress` swaps the
+      program into the placed design in 0.3 s; the stress test passes
 
 ## Troubleshooting
 - `Can't find iCE FTDI USB device`: udev rule not applied or not in `plugdev`. Re-plug

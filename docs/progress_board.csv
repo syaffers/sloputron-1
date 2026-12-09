@@ -19,3 +19,4 @@ date,commit,step,metric,value,method,marker,note
 2026-12-07,8c55995+,I/O reg,limit_mhz,171,"median over 16 placements, each run to its own limit, 3 rounds (T5)",,"docs/phase4/alu.md; range 162-183 MHz"
 2026-12-07,5ffe253+,3c,cells,387,"nextpnr after placement, 16 seeds (results.csv)",,"Phase 4 step 3c"
 2026-12-07,5ffe253+,3c,limit_mhz,175.5,"median over 16 placements, each run to its own limit, 3 rounds (T5)",,"docs/phase4/alu.md; range 153-189 MHz"
+2026-12-09,425b4ca+,PLL,cells,407,"nextpnr after placement, 16 seeds (results.csv)",PLL 90 MHz,"the board runs from the PLL at 90 MHz by default (D-016)"

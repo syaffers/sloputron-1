@@ -20,3 +20,4 @@ choice, decision, and consequences. New records get the next number.
 | D-013 | 2026-12-03 | [Phase 4 step 2d: a start-up hold of 5.33 µs, measured](D-013-startup-hold.md) | accepted |
 | D-014 | 2026-12-03 | [Phase 4 step 3b: the carry flag leaves `pcm` (one flip-flop)](D-014-carry-flip-flops.md) | accepted |
 | D-015 | 2026-12-08 | [Phase 4 closes: step 3d dropped, the score keeps nextpnr's clock](D-015-phase4-close.md) | accepted |
+| D-016 | 2026-12-09 | [The board runs from the PLL at 90 MHz; programs are loaded with icebram](D-016-board-pll-icebram.md) | accepted |
