@@ -50,6 +50,8 @@ entirely in an iCE40HX1K-TQ144.
   changes, give the row a `marker` (`--marker`): the chart draws a dashed line there, and
   the README explains it. Look at it before
   committing: `uv run --with resvg-py scripts/progress.py preview` -> `build/progress-*.png`.
+- CI checks cells exactly but does not fail on Fmax, which differs by platform (D-018).
+  Do not add CI's figures to results.csv to quiet it.
 - (Phase 1 onward) Every commit appends a row to `results.csv`: commit, cells, BRAMs, Fmax
   median/worst, benchmark cycles, code size. CI fails if the design exceeds the cell budget
   or regresses without a note.

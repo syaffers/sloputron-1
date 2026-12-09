@@ -66,6 +66,9 @@ workflow `core-platforms` reruns it on demand).
   ([baselines](docs/phase0/baselines.md)).
 
 **Latest:**
+- CI no longer fails when its nextpnr speed differs from the one recorded here: the same
+  design places up to 5% differently on another platform, and the check had failed four
+  times on that alone. Cell counts stay exact ([D-018](docs/decisions/D-018-ci-fmax-information.md)).
 - The board now runs at 90 MHz from the PLL by default (was 12 MHz), and a new program is
   loaded in 0.3 s with icebram instead of a 27 s rebuild: `make prog D=sloputron P=stress`
   ([D-016](docs/decisions/D-016-board-pll-icebram.md)).

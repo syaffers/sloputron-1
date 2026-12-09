@@ -26,13 +26,12 @@ git add -A && git commit
 
 ## What CI checks (`make check`, `scripts/check_results.py`)
 1. **Budget:** every design ≤ 1216 LC (95% of 1280) and ≤ 16 BRAMs.
-2. **Not stale:** the fresh measurement matches the newest row for the design.
-   - Cells and BRAMs must match exactly on every platform.
-   - Median Fmax must be within 1% of the newest row from the same platform, or within 3%
-     if that row came from another platform.
+2. **Not stale:** cells and BRAMs match the newest row for the design exactly. They are
+   the same on every platform. **Fmax is not checked** (D-018). CI prints its own median
+   beside the row's, with the difference, in the log and the job summary, for information.
 3. **Present:** every design has at least one row.
-4. **No silent regression:** versus the previous row, more cells or a > 2% Fmax drop
-   needs a non-empty `note`.
+4. **No silent regression:** versus the previous row, more cells, or a > 2% Fmax drop
+   from the previous row of the same platform, needs a non-empty `note`.
 5. **A row per hardware change:** if `rtl/` or `board/` changed since `HEAD^`,
    `results.csv` changed too.
 
@@ -66,10 +65,12 @@ up to 5% between platforms, either way, with identical cells.
 | 370 cells (step 2d) | 98.90 | 97.12 | 97.62 |
 | 372 cells (step 3a) | 99.90 | 94.61 | 95.97 |
 
-When CI's measurement falls outside the 3% cross-platform tolerance, add CI's own figures
-as rows for its platforms (copied from the job log, the CI run named in the note). Each
-platform is then compared with its own row at 1%, and CI reproduces it exactly. Do not
-widen the tolerance.
+Until 2026-12-09 CI also failed when its Fmax median was more than 3% from the row made
+here, and each time the fix was to copy CI's own figures into results.csv as rows for its
+platforms. That happened four times (commits 89b70c2, 4200f83, 22d4953, f0d9134), never
+for a real problem. Those rows stay. Since D-018 CI does not fail on Fmax, so no such rows
+are needed: speed is compared between rows made on one platform (rule 4, and the score),
+where the offset is the same for every row.
 
 **Every Phase 4 step, on three platforms** (2026-12-07, workflow `core-platforms`, run
 47832100058; [`docs/phase4/core_platforms.csv`](phase4/core_platforms.csv)). The scored core
