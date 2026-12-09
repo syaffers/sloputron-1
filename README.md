@@ -69,6 +69,10 @@ workflow `core-platforms` reruns it on demand).
 - CI no longer fails when its nextpnr speed differs from the one recorded here: the same
   design places up to 5% differently on another platform, and the check had failed four
   times on that alone. Cell counts stay exact ([D-018](docs/decisions/D-018-ci-fmax-information.md)).
+- T2, I/O done by threads: a UART transmitter written as a thread, with one flip-flop
+  instead of the 36-cell hardware. On the board it sends correctly at every rate from
+  115,200 baud to 12 Mbaud, 98.7 million bytes without an error
+  ([details](docs/research/t2_soft_io.md), [D-017](docs/decisions/D-017-research-t2.md)).
 - The board now runs at 90 MHz from the PLL by default (was 12 MHz), and a new program is
   loaded in 0.3 s with icebram instead of a 27 s rebuild: `make prog D=sloputron P=stress`
   ([D-016](docs/decisions/D-016-board-pll-icebram.md)).
@@ -82,8 +86,8 @@ workflow `core-platforms` reruns it on demand).
 - Research: T1 (timing isolation) and T5 (nextpnr against the chip) are done; T7 found no
   faster ISA in its space ([threads](docs/research/threads.md)).
 
-**Next:** research thread T2, I/O done by a thread instead of hardware, starting with a
-software UART transmitter ([threads](docs/research/threads.md)).
+**Next:** T2's receiver: a thread that reads the UART line, so the board needs no UART
+hardware ([plan](docs/research/t2_soft_io.md#next)).
 
 ## Quick start (Debian or macOS)
 ```

@@ -66,6 +66,12 @@ That is to be checked properly before claiming novelty.
 in cells.
 
 ### T2 — Threads instead of peripherals (remove hardware)
+**Taken up (D-017, 2026-12-09).** First experiment done (`t2_soft_io.md`): a UART
+transmitter as a thread, with one flip-flop instead of the 36-cell transmitter. On the
+board it sends at every rate from 115,200 baud to 12 Mbaud (the host's limit) with no wrong
+byte in 98.7 million, every bit edge within 2 clocks of its ideal moment. Next: the
+receiver.
+
 **Question.** With exact timing per thread, how much I/O can software replace? For
 example a UART, SPI, I²C, WS2812 LEDs or a VGA test signal, done by bit-banging.
 

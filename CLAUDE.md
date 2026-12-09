@@ -93,6 +93,7 @@ docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
+docs/research/t2_soft_io.md   T2: I/O done by threads (D-017); t2_softtx.csv = the transmitter's board runs
 docs/research/t7_isa_search.md  T7: the ISA search (D-011); bench/t7/ = superoptimiser, sort loop variants
 docs/decisions/           decision record index
 baselines/                uniform harnesses for third-party cores + build.sh + results CSVs
@@ -105,6 +106,7 @@ scripts/progress.py       the scored core's history: docs/progress.csv, progress
 scripts/uart_test.py      host-side loopback test against uart_echo (or sloputron's echo)
 scripts/board_sweep.py    PLL clock sweep on the board: build at each clock, flash, check programs/stress.s
 scripts/t5_limits.py      T5: one placement per seed, clocks changed by patching the PLL bits; each placement's limit
+scripts/t2_softtx.py      T2: the UART transmitter as a thread: program generator, ISS edge check, board runs
 scripts/hold_test.py      step 2d: restart the board many times per start-up hold, check what each thread read first
 scripts/setup_*.sh        one-shot setup: setup_debian.sh (apt, udev, groups) / setup_macos.sh; both fetch the toolchain
 scripts/fetch_*.sh        pinned toolchain and baseline sources (into tools/ and ext/, gitignored)
@@ -238,6 +240,11 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
 - **After Phase 4 (D-016, 2026-12-09):** the board runs from the PLL at 90 MHz by default
   (407 LC, 117.6 / 109.0 MHz; the RTL default stays 12 MHz for simulation), and programs
   are loaded with icebram in 0.3 s (`make prog D=sloputron P=<program>`). Next: T2 (owner).
+- **T2 (D-017, 2026-12-09):** I/O done by threads (`docs/research/t2_soft_io.md`,
+  `scripts/t2_softtx.py`). Experiment 1 done: the UART transmitter as a thread (board
+  parameter `SOFT_TX`: one flip-flop drives the pin). Board 407 -> 371 LC; every rate from
+  115,200 baud to 12 Mbaud (96 MHz) passes, 98.7 M bytes, 0 wrong; every edge within 2 clocks
+  of ideal in the ISS. Next: the receiver.
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).
   - **T5 is done** (`t5_timing.md`, `scripts/t5_limits.py`):
     - in 14 of 34 earlier board builds, nextpnr's figure came from the UART receiver's

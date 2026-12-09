@@ -21,4 +21,5 @@ choice, decision, and consequences. New records get the next number.
 | D-014 | 2026-12-03 | [Phase 4 step 3b: the carry flag leaves `pcm` (one flip-flop)](D-014-carry-flip-flops.md) | accepted |
 | D-015 | 2026-12-08 | [Phase 4 closes: step 3d dropped, the score keeps nextpnr's clock](D-015-phase4-close.md) | accepted |
 | D-016 | 2026-12-09 | [The board runs from the PLL at 90 MHz; programs are loaded with icebram](D-016-board-pll-icebram.md) | accepted |
+| D-017 | 2026-12-09 | [Take up research thread T2: I/O done by threads instead of hardware](D-017-research-t2.md) | accepted (research only; adoption is a separate decision) |
 | D-018 | 2026-12-09 | [CI does not fail on nextpnr's Fmax; cells stay exact](D-018-ci-fmax-information.md) | accepted |
