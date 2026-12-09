@@ -1,0 +1,15 @@
+name,block,lc,luts,carries,ffs,fmax_median,fmax_worst,seeds
+base,f1_core as it is,278,217,47,133,120.76,120.76,1
+hold,"start-up hold (counter, go, g0..g3)",261,206,43,122,108.14,108.14,1
+shift,ALU shift LUT (v = x: no shr / rcr),276,200,47,132,122.1,122.1,1
+alu_out,ALU logic and shift LUTs (y = the adder cell's output),234,181,47,108,129.12,129.12,1
+sub,"operand inversion (sub, shr)",276,216,47,132,130.12,130.12,1
+opmux,operand choice (s = rs only),270,210,47,127,124.44,124.44,1
+im2,constant register's choices (jump-target form only),259,196,47,121,134.16,134.16,1
+cond,skip conditions (skip always),268,207,47,133,127.89,127.89,1
+skipk,"skip flag K added to the PC (PC, PC + 1 without K)",269,206,36,133,114.65,114.65,1
+nextpc,next-PC choice (next PC = PC + 1),255,195,47,131,128.72,128.72,1
+carry,carry-flag rule (C never changes),276,214,46,132,123.7,123.7,1
+branch,branch on C (jmp only),279,217,47,133,120.76,120.76,1
+offset,load/store offset adder (address = rs),269,209,40,132,129.12,129.12,1
+wbmux,write-back choice (ALU result only),254,194,43,131,126.55,126.55,1

@@ -111,3 +111,48 @@ estimates until built):
 placement noise and are not used. Two hints are worth checking in step 3:
 - without the operand multiplexer, 101.8 MHz;
 - without branch on C, 101.0 MHz.
+
+## After step 3c — Where the cells go now
+
+**Measured 2026-12-07**, same toolchain and harness, the 64-clock hold (D-013):
+`bench/ablate.py` (its current set of ablations; `--rev d59bb57` still runs the step 1
+set), results in `bench/ablate_3c.csv`. One seed; cell counts are the same on every seed.
+The core is 278 cells (374 at step 1).
+
+| Rank | Block removed | Saves | LUT | Carry | FF | Share of 278 |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | **ALU logic and shift LUTs**: y is the adder cell's output | **44** | −36 | 0 | −25 | 16% |
+| | of which, the shift LUT alone (v = x) | 2 | −17 | 0 | −1 | 1% |
+| 2 | **Write-back choice**: no loads | **24** | −23 | −4 | −2 | 9% |
+| 3 | **Next-PC choice**: next PC is always PC + 1 | **23** | −22 | 0 | −2 | 8% |
+| 4 | **The constant register's choices**: jump-target form only | **19** | −21 | 0 | −12 | 7% |
+| 5 | Start-up hold | 17 | −11 | −4 | −11 | 6% |
+| 6 | Skip conditions: skip always | 10 | −10 | 0 | 0 | 4% |
+| 7 | Skip flag K added to the PC | 9 | −11 | −11 | 0 | 3% |
+| 7 | Load/store offset adder | 9 | −8 | −7 | −1 | 3% |
+| 9 | Operand choice: s is always rs | 8 | −7 | 0 | −6 | 3% |
+| 10 | Operand inversion (sub, shr) | 2 | −1 | 0 | −1 | 1% |
+| 10 | Carry-flag rule | 2 | −3 | −1 | −1 | 1% |
+| 12 | Branch on C | −1 | 0 | 0 | 0 | — |
+
+The core has 217 LUTs, 47 carries and 133 flip-flops.
+
+**What changed since step 1.** The three big blocks of step 1 (ALU output 102, next PC
+and PC+2 63, operand 49) are now 44, 23 and 8 + 19. The shift LUT costs 2 cells, not
+16: since step 3c its output is registered (v3), and a flip-flop needs a cell whether or
+not a LUT sits in front of it.
+
+**Is anything left?** Every block that remains is one of the ISA's functions, at one or
+two LUTs per bit:
+- ALU output: one LUT picks a, v & a, v | a or v ^ a, and one picks the shift. That is
+  the least this ISA's logic ops and shifts need per bit, without a new trick.
+- Write-back: one LUT per bit chooses between the loaded word and the ALU result. The
+  result LUT has no free input, so they cannot share one.
+- Next PC: a 3-way choice on 11 bits (PC + 1, jump target, `jal`'s register).
+- The constant register: 4 forms (`ldhi`, `jal`'s PC + 1, the sign-extended immediate,
+  the jump target).
+- The hold is what the board needs (D-013).
+
+No idea with an estimate is left for plan step 2. The stop rule ("no block above ~2%")
+does not decide it: every block above 2% is a function of the ISA, which stays at 1.0
+in Phase 4.
