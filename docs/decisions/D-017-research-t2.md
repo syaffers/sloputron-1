@@ -24,3 +24,11 @@ other threads do.
 ## Consequences
 - The score does not change either way: the UART is not scored (D-004).
 - Further T2 experiments (a receiver, other protocols) are recorded in `t2_soft_io.md`.
+
+## Amendment (2026-12-10): the receiver
+- The board design gets a second parameter, `SOFT_RX`, default 0. With 1, the hardware
+  receiver is gone and a load from `UART_RX` returns the RX pin in bit 0 (two flip-flops
+  against metastability). With both parameters 1 the board has no UART hardware: 301
+  cells against 407 (`t2_soft_io.md`, experiment 2; `scripts/t2_softuart.py`).
+- With 0 the design is the same logic as before. Both parameters stay 0 by default until
+  the owner decides (options in `t2_soft_io.md`, "Decision for the owner").
