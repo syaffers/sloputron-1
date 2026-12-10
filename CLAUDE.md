@@ -109,9 +109,9 @@ scripts/t5_limits.py      T5: one placement per seed, clocks changed by patching
 scripts/t2_softtx.py      T2: the UART transmitter as a thread: program generator, ISS edge check, board runs
 scripts/t2_softuart.py    T2: the whole UART as threads (demo with SOFT_TX + SOFT_RX): generator, ISS with a modelled host, board echo
 scripts/hold_test.py      step 2d: restart the board many times per start-up hold, check what each thread read first
-scripts/setup_*.sh        one-shot setup: setup_debian.sh (apt, udev, groups) / setup_macos.sh; both fetch the toolchain
+scripts/setup_debian.sh   one-shot setup (apt, udev, groups); fetches the toolchain
 scripts/fetch_*.sh        pinned toolchain and baseline sources (into tools/ and ext/, gitignored)
-.github/workflows/ci.yml  lint, sim, bitstreams, 16-seed sweep, results.csv gate (linux-x86_64 + macOS arm64)
+.github/workflows/ci.yml  lint, sim, bitstreams, 16-seed sweep, results.csv gate (linux-x86_64 only, D-020)
 ```
 
 ## Commands
@@ -286,13 +286,12 @@ and F5 (F5 runs F1's ISA on a single thread, D-003). **D-006 chose F1 with 4 thr
   Q2 rule (N−1 copies).
 
 ## Working on the board (local sessions)
-- The iCEstick is attached to the owner's machine: a Debian trixie board (aarch64) or a
-  MacBook Air M2. Cloud sessions cannot reach it.
-- First-time setup: `scripts/setup_debian.sh` (then log out and back in), or
-  `scripts/setup_macos.sh`.
-- Flash with `make prog D=<design>`. On a Mac, `sudo` if the FTDI device can't be claimed.
-- UART (FT2232H channel B): `/dev/ttyUSB1` on Linux, the last `/dev/cu.usbserial-*` on a
-  Mac. `make uart-test` picks it; override with `PORT=`.
+- The iCEstick is attached to the owner's machine, a Debian trixie board (aarch64). The
+  project runs on Linux only; macOS is not supported (D-020). Cloud sessions cannot reach
+  the board.
+- First-time setup: `scripts/setup_debian.sh` (then log out and back in).
+- Flash with `make prog D=<design>`.
+- UART (FT2232H channel B): `/dev/ttyUSB1`. `make uart-test` uses it; override with `PORT=`.
 - results.csv rows record the platform. Cells/BRAMs are identical across platforms; Fmax
   differs slightly (see `docs/process.md`). Comparison tables use linux-x86_64 (CI).
 - Keep I/O hardware minimal; a UART may end up as a software thread.

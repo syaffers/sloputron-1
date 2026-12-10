@@ -22,12 +22,8 @@ SEEDS  ?= 16
 SEED   ?= 1
 FREQ   ?= 100
 BUDGET ?= 1216
-# UART device: Linux ttyUSB1 (FT2232H channel B); macOS picks the last /dev/cu.usbserial-*
-ifeq ($(shell uname -s),Darwin)
-PORT   ?= $(lastword $(sort $(wildcard /dev/cu.usbserial-*)))
-else
+# UART device: FT2232H channel B
 PORT   ?= /dev/ttyUSB1
-endif
 D      ?= blinky
 # P:     the program in sloputron's ROM for `make bit` / `make prog` (programs/P.s)
 P      ?= demo
@@ -104,9 +100,8 @@ sim-r_f1 sim-r_f5 sim-f1_core: $(B)/bench/x0/crc16.hex
 $(B)/bench/x0/crc16.hex: bench/kernels.py
 	python3 bench/kernels.py $(B)/bench > /dev/null
 
-# GNU make 3.81 (macOS default) ignores .SHELLFLAGS, so recipes with pipes set pipefail
-# themselves; `timeout` is optional (coreutils `gtimeout` on macOS).
-TIMEOUT := $(shell command -v timeout || command -v gtimeout)
+# Recipes with pipes set pipefail themselves; `timeout` is optional.
+TIMEOUT := $(shell command -v timeout)
 RUN_TIMEOUT = $(if $(TIMEOUT),$(TIMEOUT) $(1))
 
 # ---- tool flags -------------------------------------------------------------------

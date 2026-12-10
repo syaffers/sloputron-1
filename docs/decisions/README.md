@@ -23,3 +23,4 @@ choice, decision, and consequences. New records get the next number.
 | D-016 | 2026-12-09 | [The board runs from the PLL at 90 MHz; programs are loaded with icebram](D-016-board-pll-icebram.md) | accepted |
 | D-017 | 2026-12-09 | [Take up research thread T2: I/O done by threads instead of hardware](D-017-research-t2.md) | accepted (research only; adoption is a separate decision) |
 | D-018 | 2026-12-09 | [CI does not fail on nextpnr's Fmax; cells stay exact](D-018-ci-fmax-information.md) | accepted |
+| D-020 | 2026-12-10 | [Linux only: the macOS CI job and Mac setup are dropped](D-020-linux-only.md) | accepted |

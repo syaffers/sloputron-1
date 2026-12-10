@@ -66,6 +66,9 @@ workflow `core-platforms` reruns it on demand).
   ([baselines](docs/phase0/baselines.md)).
 
 **Latest:**
+- CI runs on Linux only, once per pull request: the macOS job is gone, along with the Mac
+  setup. It never caught a Mac-only problem, and GitHub's Mac queue held up merges
+  ([D-020](docs/decisions/D-020-linux-only.md)).
 - CI no longer fails when its nextpnr speed differs from the one recorded here: the same
   design places up to 5% differently on another platform, and the check had failed four
   times on that alone. Cell counts stay exact ([D-018](docs/decisions/D-018-ci-fmax-information.md)).
@@ -93,9 +96,9 @@ workflow `core-platforms` reruns it on demand).
 **Next:** your call on the board's UART (hardware, software or half of each), then another
 research thread (T3, T4 or T6, [threads](docs/research/threads.md)) or more T2 protocols.
 
-## Quick start (Debian or macOS)
+## Quick start (Debian)
 ```
-scripts/setup_debian.sh        # or scripts/setup_macos.sh; installs the pinned toolchain
+scripts/setup_debian.sh        # apt, udev, groups; installs the pinned toolchain
 make sim lint                  # all simulations, the ISS and the lockstep check
 make formal                    # the T1 proofs (SymbiYosys)
 make prog D=sloputron          # build and flash the CPU at 90 MHz (board on this machine)

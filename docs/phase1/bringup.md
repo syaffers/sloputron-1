@@ -35,16 +35,7 @@ make uart-test                   # expect: PASS (4096 bytes)
 picocom -b 115200 /dev/ttyUSB1   # interactive: typed characters come back; C-a C-x quits
 ```
 
-### On a Mac (Apple Silicon or Intel)
-```
-git clone https://github.com/syaffers/sloputron-1 && cd sloputron-1
-scripts/setup_macos.sh           # Xcode CLT, pyserial, pinned darwin toolchain (+ picocom via brew)
-make bits && make prog D=blinky
-make prog D=uart_echo && make uart-test     # port auto-detected: last /dev/cu.usbserial-*
-```
-CI runs the full flow on Apple Silicon with macOS's GNU make 3.81. If `iceprog` can't
-claim the FTDI device, use `sudo make prog D=...`; as root, libusb can detach the macOS FTDI
-driver. Also unload any third-party FTDI VCP driver installed in the past.
+(A Mac setup existed until D-020, 2026-12-10; the project now runs on Linux only.)
 
 ## Checklist (fill in on the board)
 Run 2026-11-23 on the Debian trixie dev board (aarch64, `scripts/setup_debian.sh`,
