@@ -4,6 +4,7 @@
 //   data RAM     1024 x 16 at data addresses 0x000-0x3FF (4 BRAMs), zero at configuration
 //   I/O          0x800-0xFFF, decoded from address bit 11 and bits 1..0 (isa.toml [memory]):
 //                0xFFC UART_TX (W), 0xFFD UART_STATUS (R), 0xFFE UART_RX (R, clears), 0xFFF LED (W)
+//                (T2: with SOFT_TX / SOFT_RX, UART_TX sets the TX pin and UART_RX reads the RX pin)
 // The clock is the board's 12 MHz oscillator, or the PLL when PLL_DIVF > 0 (set CLK_HZ to
 // match; scripts/board_sweep.py does this from `icepll`). Loads take effect one cycle later
 // (the RAM's synchronous read), so the I/O read data is registered the same way.
@@ -27,6 +28,10 @@ module sloputron #(
     // TX pin from bit 0 of the data, and a thread times the bits itself; UART_STATUS bit 0
     // (busy) reads 0.
     parameter bit    SOFT_TX      = 0,
+    // T2: 1 = no UART receiver. A load from UART_RX returns the RX pin in bit 0 (after two
+    // flip-flops against metastability); a thread finds the start bit and times the samples
+    // itself. UART_STATUS bit 1 (byte waiting) reads 0.
+    parameter bit    SOFT_RX      = 0,
     // The start-up hold (f1_core), in clocks, a power of 2: at least 5.33 us (64 clocks at
     // 12 MHz). On the board the RAMs read wrong after 1.33 us and right after 2.67 us
     // (docs/phase4/hold.md, D-013). scripts/hold_test.py sets it to measure.
@@ -95,9 +100,8 @@ module sloputron #(
     end
 
     // ---- UART -------------------------------------------------------------------------
-    logic [7:0] rx_data, rx_byte = '0;
-    logic       rx_valid, rx_full = 1'b0, tx_busy;
-    uart_rx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx (.clk(cclk), .rx(uart_rx), .data(rx_data), .valid(rx_valid));
+    logic [7:0] rx_byte;                            // UART_RX's read value (SOFT_RX: the pin)
+    logic       rx_valid, rx_full, tx_busy;
     // I/O side effects, one clock after the core's access
     logic       tx_go = 1'b0, led_go = 1'b0, rx_clr = 1'b0;
     /* verilator lint_off UNUSEDSIGNAL */            // SOFT_TX uses bit 0 only
@@ -120,15 +124,31 @@ module sloputron #(
             .clk(cclk), .start(tx_go && !tx_busy), .data(io_wd), .tx(uart_tx), .busy(tx_busy));
     end endgenerate
 
-    always_ff @(posedge cclk) begin
-        if (rx_valid) begin                         // a new byte wins over a clearing read
-            rx_byte <= rx_data;
-            rx_full <= 1'b1;
-        end else if (rx_clr) begin
-            rx_full <= 1'b0;
-        end
-        if (led_go) led <= io_wd[4:0];
-    end
+    generate if (SOFT_RX) begin : g_soft_rx
+        logic [1:0] sync = 2'b11;                       // metastability guard, idle high
+        always_ff @(posedge cclk) sync <= {sync[0], uart_rx};
+        assign rx_byte  = {7'd0, sync[1]};
+        assign rx_full  = 1'b0;
+        assign rx_valid = 1'b0;
+        /* verilator lint_off UNUSEDSIGNAL */
+        wire unused_rx = rx_clr;
+        /* verilator lint_on UNUSEDSIGNAL */
+    end else begin : g_uart_rx
+        logic [7:0] rx_data, byte_q = '0;
+        logic       full_q = 1'b0;
+        uart_rx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx (.clk(cclk), .rx(uart_rx), .data(rx_data), .valid(rx_valid));
+        always_ff @(posedge cclk)
+            if (rx_valid) begin                         // a new byte wins over a clearing read
+                byte_q <= rx_data;
+                full_q <= 1'b1;
+            end else if (rx_clr) begin
+                full_q <= 1'b0;
+            end
+        assign rx_byte = byte_q;
+        assign rx_full = full_q;
+    end endgenerate
+
+    always_ff @(posedge cclk) if (led_go) led <= io_wd[4:0];
 
     // ---- read data: RAM or I/O, both one cycle after the address ------------------------
     logic [15:0] io_q;

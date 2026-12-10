@@ -69,6 +69,10 @@ workflow `core-platforms` reruns it on demand).
 - CI no longer fails when its nextpnr speed differs from the one recorded here: the same
   design places up to 5% differently on another platform, and the check had failed four
   times on that alone. Cell counts stay exact ([D-018](docs/decisions/D-018-ci-fmax-information.md)).
+- T2, the whole UART as threads: the demo runs with **no UART hardware**, 301 cells
+  instead of 407. Banner and echo pass on the board up to 4 Mbaud at 90 MHz, with all four
+  threads busy, but the UART takes two of them. Keeping the hardware UART or not is
+  yours to decide ([options](docs/research/t2_soft_io.md#decision-for-the-owner)).
 - T2, I/O done by threads: a UART transmitter written as a thread, with one flip-flop
   instead of the 36-cell hardware. On the board it sends correctly at every rate from
   115,200 baud to 12 Mbaud, 98.7 million bytes without an error
@@ -86,8 +90,8 @@ workflow `core-platforms` reruns it on demand).
 - Research: T1 (timing isolation) and T5 (nextpnr against the chip) are done; T7 found no
   faster ISA in its space ([threads](docs/research/threads.md)).
 
-**Next:** T2's receiver: a thread that reads the UART line, so the board needs no UART
-hardware ([plan](docs/research/t2_soft_io.md#next)).
+**Next:** your call on the board's UART (hardware, software or half of each), then another
+research thread (T3, T4 or T6, [threads](docs/research/threads.md)) or more T2 protocols.
 
 ## Quick start (Debian or macOS)
 ```
