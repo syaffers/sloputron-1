@@ -2,7 +2,8 @@
 
 **Status:** taken up (D-017, 2026-12-09). Both halves of the UART done as threads
 (experiments 1 and 2, 2026-12-09/10): the board runs the demo with no UART hardware.
-Whether the board adopts it is the owner's decision (see "Decision for the owner").
+The owner decided (2026-12-10): the board keeps the hardware UART by default; the software
+UART stays a parameter (see "Decision").
 All figures: OSS CAD Suite 2026-11-01 (Yosys 0.70+286, nextpnr-ice40 0.11.1-85-ga2c64799),
 linux-aarch64, one iCEstick.
 
@@ -218,8 +219,10 @@ The cost is threads, and on this board threads are scarcer than cells: the board
 uses 407 of 1,280 cells, but the UART would take two of four threads. So the answer to T2's
 question for the UART is "yes, and it is cheap in cells, but not free".
 
-## Decision for the owner
-Whether the board keeps the hardware UART. The options:
+## Decision
+**Option 1, chosen by the owner on 2026-12-10.** The board keeps the hardware UART by
+default; `SOFT_TX` and `SOFT_RX` stay as parameters, default 0. Nothing on the board
+changes. The options were:
 
 1. **Keep the hardware UART as the default; the software UART stays a parameter.** The demo,
    the stress test and `make uart-test` stay as they are, and all four threads are free for

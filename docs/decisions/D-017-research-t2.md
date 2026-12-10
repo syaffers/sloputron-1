@@ -30,5 +30,7 @@ other threads do.
   receiver is gone and a load from `UART_RX` returns the RX pin in bit 0 (two flip-flops
   against metastability). With both parameters 1 the board has no UART hardware: 301
   cells against 407 (`t2_soft_io.md`, experiment 2; `scripts/t2_softuart.py`).
-- With 0 the design is the same logic as before. Both parameters stay 0 by default until
-  the owner decides (options in `t2_soft_io.md`, "Decision for the owner").
+- With 0 the design is the same logic as before.
+- **The owner decided (2026-12-10): both parameters stay 0 by default.** The board keeps
+  the hardware UART, so all four threads are free for programs; the software UART is
+  there when cells get tight (options in `t2_soft_io.md`, "Decision").
