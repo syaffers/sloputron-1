@@ -94,12 +94,13 @@ docs/research/threads.md  open research threads (T1-T7), breadth-first; owner pi
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
 docs/research/t2_soft_io.md   T2: I/O done by threads (D-017); t2_softtx.csv = the transmitter's board runs, t2_softuart.csv = the whole UART's
+docs/research/t4_width.md    T4: datapath width, the 8-bit F1 skeleton against the 16-bit one (D-019)
 docs/research/t7_isa_search.md  T7: the ISA search (D-011); bench/t7/ = superoptimiser, sort loop variants
 docs/decisions/           decision record index
 baselines/                uniform harnesses for third-party cores + build.sh + results CSVs
 prims/                    primitive cost table: prims.sv, run.py (harness + 16-seed sweep), prims.csv
 bench/                    benchmark cores: Phase 3 copies (F1, F5; ISA v3 + D-008 extensions X) and, from Phase 4, f1_core itself (variant `core`): rtl/, sim/, kernels.py (assembler, kernels, reference interpreter), run.py (16-seed sweep -> bench.csv), score.py (figure of merit -> score.csv), ablate.py (cells per block -> ablate_3c.csv; --rev d59bb57 -> ablate.csv, step 1)
-skel/                     F1–F5 datapath skeletons: rtl/, sim/ (crc16 + hazard tests), asm.py (+ reference interpreter), run.py (16-seed sweep), skel.csv
+skel/                     F1–F5 datapath skeletons: rtl/, sim/ (crc16 + hazard tests), asm.py (+ reference interpreter), run.py (16-seed sweep), skel.csv; skel_f1w8.sv = T4's 8-bit F1
 scripts/pnr_sweep.py      multi-seed nextpnr sweep -> LC, BRAM, Fmax median/worst/best (JSON/CSV)
 scripts/report.py         append results.csv rows; scripts/check_results.py = CI gate
 scripts/progress.py       the scored core's history: docs/progress.csv, progress_board.csv -> docs/progress-{core,board}-{light,dark}.svg (the README charts; fonts in scripts/fonts, OFL)
@@ -250,6 +251,10 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
   runs with no UART hardware, 301 LC (receiver 70 + transmitter 36). Banner + echo pass up
   to 4 Mbaud at 90 MHz, 8 Mbaud at 135 MHz (42 rounds, 0 wrong), all four threads busy; it
   costs two threads. Adoption on the board: owner's decision (options in `t2_soft_io.md`).
+- **T4 (D-019, 2026-12-10, done):** datapath width (`docs/research/t4_width.md`). The F1
+  skeleton cut to 8 bits (`skel/rtl/skel_f1w8.sv`, same ISA and programs) is 264 LC against
+  312, same clock (87.3 MHz median), twice the clocks: 0.59x the work per cell. About 216 LC
+  do not shrink with width (estimate); 16 bits stays, W = 4 not built.
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).
   - **T5 is done** (`t5_timing.md`, `scripts/t5_limits.py`):
     - in 14 of 34 earlier board builds, nextpnr's figure came from the UART receiver's

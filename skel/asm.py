@@ -3,7 +3,8 @@
 for the three provisional instruction sets: stack (F2 and F4), accumulator (F3) and
 two-operand registers (F1 and F5). The encodings are documented in skel/rtl/skel_f{1,2,3}.sv.
 
-usage: skel/asm.py OUTDIR   -> prog_stack.hex, prog_acc.hex, prog_reg.hex, prog_reg_hz.hex, data.hex
+usage: skel/asm.py OUTDIR   -> prog_stack.hex, prog_acc.hex, prog_reg.hex, prog_reg_hz.hex, data.hex,
+                              data8.hex (the same data as bytes, low first, for T4's 8-bit F1)
 
 Each program reads the nine bytes from data words 0..8 (one byte per word, already shifted
 into the high byte, so `crc ^= word` is the CCITT byte step), runs the bitwise CRC through a
@@ -303,6 +304,10 @@ def main():
     print(f"prog_reg_hz.hex: {len(hz)} words, {run_reg(hz, data)[1]} instructions")
     print(f"prog_reg: {run_reg(prog_reg(), data)[1]} instructions to the result")
     write_hex(os.path.join(out, "data.hex"), data, 256)
+    with open(os.path.join(out, "data8.hex"), "w") as f:     # T4's 8-bit core: {word, half}
+        for i in range(256):
+            v = data[i] if i < len(data) else 0
+            f.write(f"{v & 0xFF:02x}\n{v >> 8:02x}\n")
 
 
 if __name__ == "__main__":

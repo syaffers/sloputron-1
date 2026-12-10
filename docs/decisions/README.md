@@ -23,3 +23,4 @@ choice, decision, and consequences. New records get the next number.
 | D-016 | 2026-12-09 | [The board runs from the PLL at 90 MHz; programs are loaded with icebram](D-016-board-pll-icebram.md) | accepted |
 | D-017 | 2026-12-09 | [Take up research thread T2: I/O done by threads instead of hardware](D-017-research-t2.md) | accepted (research only; adoption is a separate decision) |
 | D-018 | 2026-12-09 | [CI does not fail on nextpnr's Fmax; cells stay exact](D-018-ci-fmax-information.md) | accepted |
+| D-019 | 2026-12-10 | [Take up research thread T4 at W = 8: an 8-bit datapath](D-019-research-t4.md) | accepted (research; 16 bits stays) |
