@@ -123,6 +123,10 @@ outgrow on-chip memory.
 **New if.** It works at this scale, with a proven bound on fetch delay (this links to T1).
 
 ### T4 — Width × threads: a design-space map
+**Taken up at W = 8 (D-019), done (2026-12-10):** the 8-bit F1 skeleton is 264 cells
+against 312 but needs twice the clocks: 0.59× the work per cell. About 216 cells do not
+shrink with width, so no narrower width can win; 16 bits stays (`t4_width.md`).
+
 **Question.** With all state in BRAM, which datapath width gives the most work per cell:
 1, 2, 4, 8 or 16 bits? For each width, how many threads fill it?
 

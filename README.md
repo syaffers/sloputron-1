@@ -66,6 +66,9 @@ workflow `core-platforms` reruns it on demand).
   ([baselines](docs/phase0/baselines.md)).
 
 **Latest:**
+- T4, datapath width: an 8-bit version of the CPU (same instructions, same programs) is
+  15% smaller but needs twice the clocks, so it does 41% less work per cell. About 216
+  cells don't shrink with width, so 16 bits stays ([T4](docs/research/t4_width.md)).
 - CI no longer fails when its nextpnr speed differs from the one recorded here: the same
   design places up to 5% differently on another platform, and the check had failed four
   times on that alone. Cell counts stay exact ([D-018](docs/decisions/D-018-ci-fmax-information.md)).
@@ -90,7 +93,7 @@ workflow `core-platforms` reruns it on demand).
 - Research: T1 (timing isolation) and T5 (nextpnr against the chip) are done; T7 found no
   faster ISA in its space ([threads](docs/research/threads.md)).
 
-**Next:** another research thread (T3, T4 or T6, [threads](docs/research/threads.md)) or more T2 protocols.
+**Next:** another research thread (T3 or T6, [threads](docs/research/threads.md)) or more T2 protocols.
 
 ## Quick start (Debian or macOS)
 ```

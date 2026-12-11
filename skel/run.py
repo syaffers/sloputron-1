@@ -13,7 +13,8 @@ import argparse, collections, csv, json, os, random, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RTL = [os.path.join(ROOT, p) for p in (
     "skel/rtl/skel_top.sv", "skel/rtl/skel_alu.sv", "skel/rtl/skel_f1.sv", "skel/rtl/skel_f2.sv",
-    "skel/rtl/skel_f3.sv", "skel/rtl/skel_f4.sv", "skel/rtl/skel_f5.sv", "rtl/lib/stack_bram.sv")]
+    "skel/rtl/skel_f3.sv", "skel/rtl/skel_f4.sv", "skel/rtl/skel_f5.sv", "skel/rtl/skel_f1w8.sv",
+    "rtl/lib/stack_bram.sv")]
 PCF = os.path.join(ROOT, "board", "icestick.pcf")
 BUILD = os.path.join(ROOT, "build", "skel", "synth")
 SWEEP = os.path.join(ROOT, "scripts", "pnr_sweep.py")
@@ -31,21 +32,26 @@ VARIANTS = [
     ("f4_n8",    "F4 barrel, stack",         4, 8, 1),
     ("f5",       "F5 registers, forwarding", 5, 1, 1),
     ("f5_nofwd", "F5 registers, stalls",     5, 1, 0),
+    ("f1w8_n4",  "F1 barrel, 8-bit datapath (T4)", 6, 4, 1),
+    ("f1w8_n8",  "F1 barrel, 8-bit datapath (T4)", 6, 8, 1),
 ]
 
 
-def random_hex(path, n, seed):
+def random_hex(path, n, seed, bits=16):
     rng = random.Random(seed)
     with open(path, "w") as f:
         for _ in range(n):
-            f.write(f"{rng.getrandbits(16):04x}\n")
+            f.write(f"{rng.getrandbits(bits):0{bits // 4}x}\n")
 
 
 def build(name, core, n, fwd, seeds, jobs):
     d = os.path.join(BUILD, name)
     os.makedirs(d, exist_ok=True)
     random_hex(os.path.join(d, "skel_rom.hex"), 2048, 1)
-    random_hex(os.path.join(d, "skel_ram.hex"), 256, 2)
+    if core == 6:                                    # T4: 512 x 8 data RAM
+        random_hex(os.path.join(d, "skel_ram.hex"), 512, 2, 8)
+    else:
+        random_hex(os.path.join(d, "skel_ram.hex"), 256, 2)
     net = os.path.join(d, "synth.json")
     subprocess.run(["yosys", "-q", "-m", "slang", "-l", os.path.join(d, "yosys.log"), "-p",
                     f"read_slang {' '.join(RTL)} -G CORE={core} -G N={max(n, 4)} -G FWD={fwd} --top skel_top; "
