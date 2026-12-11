@@ -100,6 +100,11 @@ statically, at fewer cells than any of the above.
 flash. Can threads hide the flash's latency, as GPUs and the Tera MTA hide DRAM latency, so
 that code runs from flash?
 
+**First measurement (T2 experiment 3, 2026-12-11):** a thread reads this flash at 522 KB/s
+(0.27 M words/s) against the 90 M instructions/s the CPU executes. SPI hardware at half the
+clock would give about 2.8 M words/s (estimate), still about 32× short: code cannot run
+from this flash at full speed (`t2_soft_io.md`, experiment 3).
+
 **Why it matters.** It attacks the resource that actually runs out (item 2 above). It
 frees BRAM for data, more threads, or a second core.
 

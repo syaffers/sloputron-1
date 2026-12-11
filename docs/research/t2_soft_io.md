@@ -3,7 +3,8 @@
 **Status:** taken up (D-017, 2026-12-09). Both halves of the UART done as threads
 (experiments 1 and 2, 2026-12-09/10): the board runs the demo with no UART hardware.
 The owner decided (2026-12-10): the board keeps the hardware UART by default; the software
-UART stays a parameter (see "Decision").
+UART stays a parameter (see "Decision"). Experiment 3 (2026-12-11): SPI to the board's own
+flash, from a thread, reads 522 KB/s with no SPI hardware.
 All figures: OSS CAD Suite 2026-11-01 (Yosys 0.70+286, nextpnr-ice40 0.11.1-85-ga2c64799),
 linux-aarch64, one iCEstick.
 
@@ -195,6 +196,96 @@ design**. nextpnr's clock does not change: the default design's own median moved
 to 120.5 MHz only because the parameter renamed its cells (same logic, new placement), and
 all four sit within that spread. The `SOFT_TX` row is experiment 1's, before the rename.
 
+## Experiment 3: SPI to the board's flash (2026-12-11)
+The owner picked SPI next: it needs no extra hardware, because the iCEstick's 4 MB flash
+(Micron N25Q032, the chip the FPGA configures from) is wired to the FPGA and free once the
+FPGA has started.
+
+**Hardware.** `rtl/board/sloputron.sv` has a parameter `SPI_FLASH`, default 0. The
+flash's four pins become ports of the board design (`board/icestick.pcf`). With 1 they are
+plain I/O bits, on the two I/O addresses that ignored stores until now and the one that
+read 0, so the address decode does not grow:
+
+| Access | Effect |
+|---|---|
+| store to 0xFFD (UART_STATUS's address) | SCK low; MOSI = bit 15; flash selected when bit 0 = 0 |
+| store to 0xFFE (UART_RX's address) | SCK high; MOSI = bit 15; select = bit 0 |
+| load from 0xFFC (UART_TX's address) | bit 0 = MISO |
+
+With 0 the pins are held idle (flash deselected), so configuration and iceprog work as
+before.
+
+| Board design (16 seeds) | Cells | nextpnr median / worst |
+|---|---:|---|
+| Default (`SPI_FLASH` = 0), before | 407 | 120.5 / 107.7 MHz |
+| Default, with the flash pins as ports | 406 | 115.3 / 110.4 MHz |
+| `SPI_FLASH` = 1 | 415 | 118.1 / 110.7 MHz |
+
+**SPI costs 9 cells**, 6 of them flip-flops (SCK, MOSI and select, their values one clock
+earlier, and MISO). The default design's logic is unchanged; its nextpnr median moves
+within the spread it has shown before (115.4 MHz on 2026-12-09).
+
+**Software.** `scripts/t2_spiflash.py` generates the program; thread 0 drives the pins
+(SPI mode 0: the flash takes a bit on SCK's rising edge and puts out the next on its
+falling edge) and threads 1–3 idle. Sending one bit is three instructions, and reading one
+is five:
+
+```
+st  x, [p+1]    ; SCK low, MOSI = bit 15 of x       st  z, [p+1]    ; SCK low: the flash puts out a bit
+st  x, [p+2]    ; SCK high: the flash takes it      st  z, [p+2]    ; SCK high
+shl x           ; the next bit to bit 15            ld  t, [p]      ; MISO
+                                                     add a, a        ; a = 2a + MISO
+                                                     add a, t
+```
+
+x keeps bit 0 at 0 (shl shifts in 0), so the flash stays selected through a whole command.
+The program wakes the flash (0xAB: iceprog leaves it in deep power-down), reads its ID
+(0x9F), then reads a test region 1 MB into the flash (0x03, READ) 1 KB at a time into RAM
+and sends each KB to the host over the hardware UART. It sends no command that can write or
+erase: only 0xAB, 0x9F and 0x03. A 16-bit word is 80 instructions plus 4 to store it and
+loop: 336 clocks, so **521.8 KB/s at 90 MHz** (4.3 Mbit/s, an SCK of about 4.5 MHz).
+
+**Checked before running.** `t2_spiflash.py iss` runs the program in the ISS against a
+model of the flash. The model starts asleep and refuses any command before 0xAB plus 30 µs,
+refuses any command other than the three, and fails if the select is released mid-byte.
+The program reads the right ID and every byte. Two planted bugs are caught: waking for
+10 µs instead of 100 ("command 0x9f while the flash sleeps"), and reading on the wrong
+clock edge.
+
+**On the board.** One build (seed 1). `run` writes 32 KB of random bytes 1 MB into the
+flash with iceprog, loads the program with icebram, and restarts the FPGA with `iceprog -t`,
+which also prints the flash's ID as iceprog reads it. Data:
+[`t2_spiflash.csv`](t2_spiflash.csv) and [`t2_spiflash_speed.csv`](t2_spiflash_speed.csv).
+
+| Test | Rounds | Result |
+|---|---:|---|
+| ID read by the thread | 5 | 20 BA 16 every time, the same as iceprog's |
+| 32 KB read and sent to the host | 5 | 163,840 bytes, none wrong |
+| Read rate: 64 KB × 40 passes, host-timed | 5 | 522.9 KB/s (ISS: 521.8; 4.896 s against 4.907) |
+| Read rate: 64 KB × 80 passes, host-timed | 3 | 522.1 KB/s (9.807 s against 9.813) |
+
+The rate test reads the region over and over without sending it, between an 'S' and an 'E'
+sent to the host. The host's figure is within 0.22% (40 passes) and 0.06% (80 passes) of
+the ISS's. The two lengths fit a fixed host-side delay of about 16 ms (the FT2232H holds a
+lone byte up to 16 ms before sending it over USB) plus about 0.1% (estimate), which is the
+precision of this kind of host timing. Rounds of the same length agree to within 0.2 ms.
+
+Two host-side bugs were found and fixed before these runs; neither was the CPU's. The
+first rounds read stale bytes from the FT2232H's own buffer (left over from the run that
+iceprog had started); the host now waits for the line to go quiet before restarting. The
+first rate rounds came out 4.2% fast because the program sent 'S' before the host was
+listening; the program now waits for a byte from the host first.
+
+**What it shows.**
+- A thread can be an SPI master for 9 cells, with no new I/O addresses.
+  Its rate is fixed by the program, and the board matched the ISS's prediction.
+- **For T3** (code out of flash): this is the first measured flash rate on this board.
+  A thread reads 0.27 million words per second; the CPU executes 90 million instructions
+  per second. Even SPI hardware at half the CPU clock would give about 2.8 million words per
+  second (estimate), about 32 times too few, as estimated before the experiment. Code cannot
+  run from this flash at full speed; it could be loaded from it (overlays, a bigger data
+  set).
+
 ## What it costs
 - **Two threads of four, permanently.** The receiver must always be polling, so thread 1
   does nothing else. The transmitter spends its time in delay loops; at 115,200 baud that
@@ -237,8 +328,12 @@ changes. The options were:
 ## Next
 - If a cell budget ever gets tight (a bigger core, more threads), the software UART is the
   first 106 cells to take back.
-- Other protocols from the thread list (SPI, WS2812 LEDs, a VGA test signal) remain open.
-  They are output-only and timed like the transmitter, so experiment 1's method applies.
+- SPI is done (experiment 3). The owner's parts suggest the next ones (part numbers to be
+  confirmed): the red LED matrix (likely a MAX7219 module: SPI out only, the same send
+  code), the ultrasonic sensor (a pulse whose length is the distance: a thread times it to
+  4 clocks), a temperature sensor (if it is a one-wire part such as the DS18B20, a timed
+  protocol like the UART's), and the LDRs (no ADC: a thread times how long a capacitor takes
+  to charge through the LDR). WS2812 LEDs and VGA need parts the owner does not have.
 
 ## How to run it
 ```
@@ -251,4 +346,9 @@ scripts/t2_softuart.py iss --baud 115200,4000000             # the whole UART, m
 scripts/t2_softuart.py build                                  # no UART hardware, once
 scripts/t2_softuart.py run --baud 115200,4000000 --chunk 200  # banner + echo on the board
 scripts/t2_softuart.py build --mhz 135 && scripts/t2_softuart.py run --mhz 135 --baud 8000000
+
+scripts/t2_spiflash.py iss                                   # against a modelled flash
+scripts/t2_spiflash.py build                                 # SPI_FLASH board design, once
+scripts/t2_spiflash.py run --kb 32 --rounds 5                # writes 1 MB in, reads it back
+scripts/t2_spiflash.py speed --kb 64 --passes 40 --rounds 5  # read rate, host-timed
 ```

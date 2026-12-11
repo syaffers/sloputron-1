@@ -66,6 +66,9 @@ workflow `core-platforms` reruns it on demand).
   ([baselines](docs/phase0/baselines.md)).
 
 **Latest:**
+- T2, SPI from a thread: thread 0 reads the iCEstick's own flash at 522 KB/s with 9 cells
+  of pins and no SPI hardware; 5 of 5 runs read 32 KB right, and the board matched the
+  ISS's predicted rate ([experiment 3](docs/research/t2_soft_io.md#experiment-3-spi-to-the-boards-flash-2026-12-11)).
 - T4, datapath width: an 8-bit version of the CPU (same instructions, same programs) is
   15% smaller but needs twice the clocks, so it does 41% less work per cell. About 216
   cells don't shrink with width, so 16 bits stays ([T4](docs/research/t4_width.md)).
