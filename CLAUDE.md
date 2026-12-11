@@ -250,7 +250,8 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
   `SOFT_RX`: a load from UART_RX reads the pin): the receiver as a thread too, so the demo
   runs with no UART hardware, 301 LC (receiver 70 + transmitter 36). Banner + echo pass up
   to 4 Mbaud at 90 MHz, 8 Mbaud at 135 MHz (42 rounds, 0 wrong), all four threads busy; it
-  costs two threads. Adoption on the board: owner's decision (options in `t2_soft_io.md`).
+  costs two threads. Owner (2026-12-10): the hardware UART stays the default; `SOFT_TX` /
+  `SOFT_RX` stay parameters.
 - **T4 (D-019, 2026-12-10, done):** datapath width (`docs/research/t4_width.md`). The F1
   skeleton cut to 8 bits (`skel/rtl/skel_f1w8.sv`, same ISA and programs) is 264 LC against
   312, same clock (87.3 MHz median), twice the clocks: 0.59x the work per cell. About 216 LC
