@@ -34,3 +34,12 @@ other threads do.
 - **The owner decided (2026-12-10): both parameters stay 0 by default.** The board keeps
   the hardware UART, so all four threads are free for programs; the software UART is
   there when cells get tight (options in `t2_soft_io.md`, "Decision").
+
+## Amendment (2026-12-11): SPI to the board's flash
+- The owner chose SPI as the next protocol. The board design gets a third parameter,
+  `SPI_FLASH`, default 0, and the flash's four pins become its ports. With 1, stores to
+  0xFFD and 0xFFE (which were ignored) set SCK low or high, MOSI and the flash select, and a
+  load from 0xFFC (which read 0) returns MISO (`t2_soft_io.md`, experiment 3;
+  `scripts/t2_spiflash.py`). With 0 the pins are held idle, the flash deselected.
+- The program sends only read commands. Writing or erasing the flash from the CPU is not
+  part of this decision.

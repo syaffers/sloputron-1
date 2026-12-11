@@ -37,7 +37,8 @@ module lockstep_run #(
     wire  tx;
     wire [4:0] led;
     always #(CLK_NS / 2) clk = ~clk;
-    sloputron #(.ROM(ROM)) dut (.clk, .uart_rx(rx), .uart_tx(tx), .led);
+    wire  sck, mosi, ss;                             // the SPI flash pins: idle (SPI_FLASH = 0)
+    sloputron #(.ROM(ROM)) dut (.clk, .uart_rx(rx), .uart_tx(tx), .led, .spi_sck(sck), .spi_mosi(mosi), .spi_ss(ss), .spi_miso(1'b1));
 
     // host: random bytes with random gaps
     logic [7:0] b;

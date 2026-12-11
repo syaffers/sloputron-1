@@ -51,5 +51,8 @@ set_io -nowarn irda_tx     105
 set_io -nowarn irda_rx     106
 set_io -nowarn irda_sd     107
 
-# SPI flash (shared with configuration; avoid unless you mean it)
-# set_io spi_sck 70  spi_sdo 67(MOSI) spi_sdi 68(MISO) spi_ss 71
+# SPI flash (shared with configuration). sloputron holds them idle unless SPI_FLASH = 1 (T2).
+set_io -nowarn spi_sck      70
+set_io -nowarn spi_mosi     67
+set_io -nowarn spi_miso     68
+set_io -nowarn spi_ss       71

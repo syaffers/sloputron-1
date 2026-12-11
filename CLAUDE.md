@@ -74,7 +74,7 @@ entirely in an iCE40HX1K-TQ144.
 CLAUDE.md                 this file
 Makefile                  the flow: bits, prog, sim, lint, sweep, report, check (`make help`)
 results.csv               one row per design per hardware commit (docs/process.md)
-board/icestick.pcf        every iCEstick pin, by port name (clk, led[4:0], uart_tx/rx, pmod[7:0], hdr_j1/j3)
+board/icestick.pcf        every iCEstick pin, by port name (clk, led[4:0], uart_tx/rx, spi_*, pmod[7:0], hdr_j1/j3)
 rtl/board/                top-level designs (top module name = design name); sloputron.sv = the CPU on the board
 rtl/core/                 the CPU core: f1_core.sv (D-006) and isa_pkg.sv (generated from isa/isa.toml)
 rtl/lib/                  shared RTL (uart_rx, uart_tx, stack_bram)
@@ -93,7 +93,7 @@ docs/phase4/              Phase 4: plan.md (optimise cells and clock), breakdown
 docs/research/threads.md  open research threads (T1-T7), breadth-first; owner picks
 docs/research/t5_timing.md  T5: nextpnr's clock against the board (D-010); t5_limits.csv = the per-placement limits
 docs/research/t1_theorem.md T1: the timing-isolation theorem, premises and proof plan (D-010)
-docs/research/t2_soft_io.md   T2: I/O done by threads (D-017); t2_softtx.csv = the transmitter's board runs, t2_softuart.csv = the whole UART's
+docs/research/t2_soft_io.md   T2: I/O done by threads (D-017); t2_softtx.csv = the transmitter's board runs, t2_softuart.csv = the whole UART's, t2_spiflash*.csv = SPI to the flash
 docs/research/t4_width.md    T4: datapath width, the 8-bit F1 skeleton against the 16-bit one (D-019)
 docs/research/t7_isa_search.md  T7: the ISA search (D-011); bench/t7/ = superoptimiser, sort loop variants
 docs/decisions/           decision record index
@@ -109,6 +109,7 @@ scripts/board_sweep.py    PLL clock sweep on the board: build at each clock, fla
 scripts/t5_limits.py      T5: one placement per seed, clocks changed by patching the PLL bits; each placement's limit
 scripts/t2_softtx.py      T2: the UART transmitter as a thread: program generator, ISS edge check, board runs
 scripts/t2_softuart.py    T2: the whole UART as threads (demo with SOFT_TX + SOFT_RX): generator, ISS with a modelled host, board echo
+scripts/t2_spiflash.py    T2: SPI to the board's flash from a thread (SPI_FLASH): generator, ISS with a modelled flash, board read + rate
 scripts/hold_test.py      step 2d: restart the board many times per start-up hold, check what each thread read first
 scripts/setup_*.sh        one-shot setup: setup_debian.sh (apt, udev, groups) / setup_macos.sh; both fetch the toolchain
 scripts/fetch_*.sh        pinned toolchain and baseline sources (into tools/ and ext/, gitignored)
@@ -251,7 +252,9 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
   runs with no UART hardware, 301 LC (receiver 70 + transmitter 36). Banner + echo pass up
   to 4 Mbaud at 90 MHz, 8 Mbaud at 135 MHz (42 rounds, 0 wrong), all four threads busy; it
   costs two threads. Owner (2026-12-10): the hardware UART stays the default; `SOFT_TX` /
-  `SOFT_RX` stay parameters.
+  `SOFT_RX` stay parameters. Experiment 3 (2026-12-11, `scripts/t2_spiflash.py`, `SPI_FLASH`:
+  the flash's pins as I/O bits, 415 LC): thread 0 reads the board's flash at 522 KB/s
+  (ISS 521.8), 5 of 5 runs of 32 KB right. For T3: about 32x too slow to run code from.
 - **T4 (D-019, 2026-12-10, done):** datapath width (`docs/research/t4_width.md`). The F1
   skeleton cut to 8 bits (`skel/rtl/skel_f1w8.sv`, same ISA and programs) is 264 LC against
   312, same clock (87.3 MHz median), twice the clocks: 0.59x the work per cell. About 216 LC

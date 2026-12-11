@@ -219,10 +219,11 @@ lint: $(DESIGNS:%=lint-%) $(UNITS:%=lint-%) lint-sloputron-soft
 lint-%:
 	verilator --lint-only $(VWARN) --top-module $* $($*_SRC)
 # T2: the board design with the UART transmitter replaced by a pin a thread drives
-lint-sloputron-soft:                    # T2: the software UART settings
+lint-sloputron-soft:                    # T2: the software UART and SPI flash settings
 	verilator --lint-only $(VWARN) --top-module sloputron -GSOFT_TX=1 $(sloputron_SRC)
 	verilator --lint-only $(VWARN) --top-module sloputron -GSOFT_RX=1 $(sloputron_SRC)
 	verilator --lint-only $(VWARN) --top-module sloputron -GSOFT_TX=1 -GSOFT_RX=1 $(sloputron_SRC)
+	verilator --lint-only $(VWARN) --top-module sloputron -GSPI_FLASH=1 $(sloputron_SRC)
 
 # ---- board ------------------------------------------------------------------------
 uart-test:
