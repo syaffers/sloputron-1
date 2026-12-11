@@ -249,7 +249,8 @@ cd baselines && SEEDS=16 ./build.sh   # third-party baselines (after scripts/fet
   `SOFT_RX`: a load from UART_RX reads the pin): the receiver as a thread too, so the demo
   runs with no UART hardware, 301 LC (receiver 70 + transmitter 36). Banner + echo pass up
   to 4 Mbaud at 90 MHz, 8 Mbaud at 135 MHz (42 rounds, 0 wrong), all four threads busy; it
-  costs two threads. Adoption on the board: owner's decision (options in `t2_soft_io.md`).
+  costs two threads. Owner (2026-12-10): the hardware UART stays the default; `SOFT_TX` /
+  `SOFT_RX` stay parameters.
 - **Research (D-010, 2026-11-27):** T1 and T5 taken up (`docs/research/`).
   - **T5 is done** (`t5_timing.md`, `scripts/t5_limits.py`):
     - in 14 of 34 earlier board builds, nextpnr's figure came from the UART receiver's
