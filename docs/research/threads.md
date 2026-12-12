@@ -74,8 +74,13 @@ in cells.
   (42 rounds, 681,216 bytes, none wrong), with all four threads busy. The cost is two of
   the four threads.
 
-Whether the board adopts it is the owner's decision. Other protocols (SPI, WS2812) remain
-open.
+The owner decided (2026-12-10): the board keeps the hardware UART by default. Then:
+- experiment 3, SPI: thread 0 reads the board's flash at 522 KB/s for 9 cells;
+- experiment 4, I2C: thread 0 is an I2C master at 100 and 400 kHz (and about 0.85 MHz),
+  within every timing minimum, with clock stretching, for 9 cells, against devices modelled
+  on a Teensy 4.1.
+
+Other protocols (1-Wire, WS2812, the owner's display) remain open.
 
 **Question.** With exact timing per thread, how much I/O can software replace? For
 example a UART, SPI, I²C, WS2812 LEDs or a VGA test signal, done by bit-banging.

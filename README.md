@@ -66,6 +66,11 @@ workflow `core-platforms` reruns it on demand).
   ([baselines](docs/phase0/baselines.md)).
 
 **Latest:**
+- T2, I2C from a thread: thread 0 is an I2C master at 100 kHz and 400 kHz, within every
+  timing limit of the I2C specification, with clock stretching, for 9 cells and no I2C
+  hardware. The devices (an EEPROM and a sensor) are modelled on a Teensy 4.1 that also
+  times the wires; 21 of 21 board runs right, also at about 0.85 MHz
+  ([experiment 4](docs/research/t2_soft_io.md#experiment-4-i2c-against-devices-on-a-teensy-2026-12-12)).
 - T2, SPI from a thread: thread 0 reads the iCEstick's own flash at 522 KB/s with 9 cells
   of pins and no SPI hardware; 5 of 5 runs read 32 KB right, and the board matched the
   ISS's predicted rate ([experiment 3](docs/research/t2_soft_io.md#experiment-3-spi-to-the-boards-flash-2026-12-11)).

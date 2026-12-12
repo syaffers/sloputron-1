@@ -26,7 +26,8 @@ sys.path.insert(0, os.path.join(ROOT, "isa"))
 from iss import Board, read_hex  # noqa: E402
 
 SRC = ["rtl/core/isa_pkg.sv", "rtl/core/f1_core.sv", "rtl/board/sloputron.sv",
-       "rtl/lib/uart_rx.sv", "rtl/lib/uart_tx.sv", "rtl/lib/sb_pll40_core.sv"]
+       "rtl/lib/uart_rx.sv", "rtl/lib/uart_tx.sv", "rtl/lib/sb_pll40_core.sv",
+       "rtl/lib/sb_io.sv"]
 PROGRAM = "build/programs/stress.hex"
 COUNTS = 0x020                       # programs/stress.s: P1 F1 P2 F2 P3 F3
 WORKERS = {1: "crc16", 2: "mul16", 3: "sort"}

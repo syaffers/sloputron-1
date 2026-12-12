@@ -46,7 +46,7 @@ uart_echo_TB  := sim/uart_echo_tb.sv
 # 12 MHz default. The ROM is built with a random placeholder (icebram -g); each program is
 # written into the placed design by icebram, without a rebuild: build/sloputron-P.bin.
 sloputron_SRC := rtl/core/isa_pkg.sv rtl/core/f1_core.sv rtl/board/sloputron.sv \
-                 rtl/lib/uart_rx.sv rtl/lib/uart_tx.sv rtl/lib/sb_pll40_core.sv
+                 rtl/lib/uart_rx.sv rtl/lib/uart_tx.sv rtl/lib/sb_pll40_core.sv rtl/lib/sb_io.sv
 sloputron_TB  := sim/sloputron_tb.sv
 ROM_SEED      := $(B)/programs/rom_seed.hex
 sloputron_GEN := -G CLK_HZ=90000000 -G PLL_DIVR=0 -G PLL_DIVF=59 -G PLL_DIVQ=3 -G PLL_FILTER=1 \
@@ -219,11 +219,12 @@ lint: $(DESIGNS:%=lint-%) $(UNITS:%=lint-%) lint-sloputron-soft
 lint-%:
 	verilator --lint-only $(VWARN) --top-module $* $($*_SRC)
 # T2: the board design with the UART transmitter replaced by a pin a thread drives
-lint-sloputron-soft:                    # T2: the software UART and SPI flash settings
+lint-sloputron-soft:                    # T2: the software UART, SPI flash and I2C settings
 	verilator --lint-only $(VWARN) --top-module sloputron -GSOFT_TX=1 $(sloputron_SRC)
 	verilator --lint-only $(VWARN) --top-module sloputron -GSOFT_RX=1 $(sloputron_SRC)
 	verilator --lint-only $(VWARN) --top-module sloputron -GSOFT_TX=1 -GSOFT_RX=1 $(sloputron_SRC)
 	verilator --lint-only $(VWARN) --top-module sloputron -GSPI_FLASH=1 $(sloputron_SRC)
+	verilator --lint-only $(VWARN) --top-module sloputron -GI2C=1 $(sloputron_SRC)
 
 # ---- board ------------------------------------------------------------------------
 uart-test:

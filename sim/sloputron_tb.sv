@@ -19,12 +19,13 @@ module sloputron_tb;
 
     wire  sck, mosi, ss;                             // the SPI flash pins: idle (SPI_FLASH = 0)
     wire  sck2, mosi2, ss2;
-    sloputron dut (.clk, .uart_rx(rx), .uart_tx(tx), .led, .spi_sck(sck), .spi_mosi(mosi), .spi_ss(ss), .spi_miso(1'b1));
+    wire  scl, sda, scl2, sda2;                      // the I2C pins: floating (I2C = 0)
+    sloputron dut (.clk, .uart_rx(rx), .uart_tx(tx), .led, .spi_sck(sck), .spi_mosi(mosi), .spi_ss(ss), .spi_miso(1'b1), .i2c_scl(scl), .i2c_sda(sda));
 
     logic rx2 = 1;
     wire  tx2;
     wire [4:0] led2;
-    sloputron #(.ROM("build/programs/stress.hex")) stress (.clk, .uart_rx(rx2), .uart_tx(tx2), .led(led2), .spi_sck(sck2), .spi_mosi(mosi2), .spi_ss(ss2), .spi_miso(1'b1));
+    sloputron #(.ROM("build/programs/stress.hex")) stress (.clk, .uart_rx(rx2), .uart_tx(tx2), .led(led2), .spi_sck(sck2), .spi_mosi(mosi2), .spi_ss(ss2), .spi_miso(1'b1), .i2c_scl(scl2), .i2c_sda(sda2));
 
     real host_bit_ns = 1.0e9 / 115200.0;
 
