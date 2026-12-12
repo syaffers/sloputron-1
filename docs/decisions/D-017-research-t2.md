@@ -43,3 +43,16 @@ other threads do.
   `scripts/t2_spiflash.py`). With 0 the pins are held idle, the flash deselected.
 - The program sends only read commands. Writing or erasing the flash from the CPU is not
   part of this decision.
+
+## Amendment (2026-12-12): I2C, with a Teensy as the devices
+- The owner asked for I2C next, with a Teensy 4.1 they have as the test partner. The board
+  design gets a fourth parameter, `I2C`, default 0, and Pmod J2 pins 1 and 2 become its
+  ports. With 1 they are open-drain SCL and SDA on the SPI_FLASH addresses and flip-flops:
+  stores to 0xFFD / 0xFFE pull SCL low / let it go with SDA from bit 15, and a load from
+  0xFFC returns SDA (bit 0) and SCL (bit 1), so a thread sees clock stretching
+  (`t2_soft_io.md`, experiment 4; `scripts/t2_i2c.py`). `I2C` and `SPI_FLASH` cannot both be
+  1. With 0 the pins float; the default design is unchanged (406 cells).
+- The devices are software on the Teensy (`teensy/i2c_dev`: a 24LC256 EEPROM and a BME280,
+  with optional clock stretching), which also times the bus. Using a microcontroller as a
+  test instrument is a method choice, not part of the CPU: its tools are pinned
+  (`scripts/fetch_teensy.sh`) and recorded with each result.

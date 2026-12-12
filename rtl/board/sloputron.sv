@@ -5,7 +5,7 @@
 //   I/O          0x800-0xFFF, decoded from address bit 11 and bits 1..0 (isa.toml [memory]):
 //                0xFFC UART_TX (W), 0xFFD UART_STATUS (R), 0xFFE UART_RX (R, clears), 0xFFF LED (W)
 //                (T2: with SOFT_TX / SOFT_RX, UART_TX sets the TX pin and UART_RX reads the RX pin;
-//                with SPI_FLASH, see below)
+//                with SPI_FLASH or I2C, see below)
 // The clock is the board's 12 MHz oscillator, or the PLL when PLL_DIVF > 0 (set CLK_HZ to
 // match; scripts/board_sweep.py does this from `icepll`). Loads take effect one cycle later
 // (the RAM's synchronous read), so the I/O read data is registered the same way.
@@ -41,6 +41,15 @@ module sloputron #(
     // Bit 0 = 1 deselects the flash (its select is active low). With 0 the pins are held
     // idle (deselected, SCK and MOSI low): the flash is free for configuration and iceprog.
     parameter bit    SPI_FLASH    = 0,
+    // T2: 1 = an I2C bus on Pmod J2 pins 1 (SCL) and 2 (SDA), for a thread to drive. Both
+    // pins are open drain: they pull low or let go, and the iCE40's weak pull-ups (with the
+    // other side's) raise them. The same addresses as SPI_FLASH, and the same flip-flops:
+    //   store to 0xFFD: SCL pulled low, SDA = bit 15 (0 pulls low, 1 lets go)
+    //   store to 0xFFE: SCL let go,     SDA = bit 15
+    //   load from 0xFFC: bit 0 = SDA, bit 1 = SCL, as the pins read (so a thread sees a
+    //                    device holding SCL low: clock stretching)
+    // Not with SPI_FLASH. With 0 both pins are left floating (inputs).
+    parameter bit    I2C          = 0,
     // The start-up hold (f1_core), in clocks, a power of 2: at least 5.33 us (64 clocks at
     // 12 MHz). On the board the RAMs read wrong after 1.33 us and right after 2.67 us
     // (docs/phase4/hold.md, D-013). scripts/hold_test.py sets it to measure.
@@ -53,7 +62,9 @@ module sloputron #(
     output logic       spi_sck = 1'b0,              // the SPI flash (shared with configuration)
     output logic       spi_mosi = 1'b0,
     output logic       spi_ss = 1'b1,               // active low
-    input  wire        spi_miso
+    input  wire        spi_miso,
+    inout  wire        i2c_scl,                     // I2C (Pmod J2 pins 1, 2): open drain
+    inout  wire        i2c_sda
 );
     import isa_pkg::*;
     localparam int RAM_WORDS    = 1024;
@@ -116,14 +127,14 @@ module sloputron #(
     logic [7:0] rx_byte;                            // UART_RX's read value (SOFT_RX: the pin)
     logic       rx_valid, rx_full, tx_busy;
     // I/O side effects, one clock after the core's access
-    logic       tx_go = 1'b0, led_go = 1'b0, rx_clr = 1'b0, spi_go = 1'b0;
+    logic       tx_go = 1'b0, led_go = 1'b0, rx_clr = 1'b0, pin_go = 1'b0;
     /* verilator lint_off UNUSEDSIGNAL */            // SOFT_TX uses bit 0 only
     logic [7:0] io_wd;
     /* verilator lint_on UNUSEDSIGNAL */
     always_ff @(posedge cclk) begin
         tx_go  <= io_wr && dwa[1:0] == IO_UART_TX[1:0];
         led_go <= io_wr && dwa[1:0] == IO_LED[1:0];
-        spi_go <= SPI_FLASH && io_wr && dwa[0] != dwa[1];    // 0xFFD or 0xFFE
+        pin_go <= (SPI_FLASH || I2C) && io_wr && dwa[0] != dwa[1];   // 0xFFD or 0xFFE
         io_wd  <= dwd[7:0];
         // a byte arriving on this clock wins over the read, as it would have before
         rx_clr <= dre && io_rd && daddr[1:0] == IO_UART_RX[1:0] && !rx_valid;
@@ -164,23 +175,58 @@ module sloputron #(
 
     always_ff @(posedge cclk) if (led_go) led <= io_wd[4:0];
 
-    // ---- T2: the SPI flash's pins (SPI_FLASH), one clock after the store like the others --
-    logic miso = 1'b0;
+    // ---- T2: the SPI flash's pins (SPI_FLASH) or the I2C bus (I2C), one clock after the
+    // store like the others. Both use the same two flip-flops: SCK or SCL from the address,
+    // MOSI or SDA from bit 15. pin_in is what a load from 0xFFC returns.
+    logic [1:0] pin_in = '0;
+    logic       clk_d, dat_d;
+    always_ff @(posedge cclk) begin
+        clk_d <= dwa[1];                                // 0xFFE: high, 0xFFD: low
+        dat_d <= dwd[15];
+    end
+    generate if (SPI_FLASH && I2C) begin : g_both
+        $error("SPI_FLASH and I2C share their I/O addresses: choose one");
+    end endgenerate
     generate if (SPI_FLASH) begin : g_spi
-        logic sck_d, mosi_d;
         always_ff @(posedge cclk) begin
-            sck_d  <= dwa[1];                           // 0xFFE: high, 0xFFD: low
-            mosi_d <= dwd[15];
-            if (spi_go) begin
-                spi_sck  <= sck_d;
-                spi_mosi <= mosi_d;
+            if (pin_go) begin
+                spi_sck  <= clk_d;
+                spi_mosi <= dat_d;
                 spi_ss   <= io_wd[0];
             end
-            miso <= spi_miso;
+            pin_in <= {1'b0, spi_miso};
         end
     end else begin : g_no_spi
         /* verilator lint_off UNUSEDSIGNAL */
-        wire unused_spi = spi_go ^ spi_miso;
+        wire unused_spi = spi_miso;
+        /* verilator lint_on UNUSEDSIGNAL */
+    end endgenerate
+    generate if (I2C) begin : g_i2c
+        logic scl = 1'b1, sda = 1'b1;                   // 1 = let go
+        wire  scl_in, sda_in;
+        always_ff @(posedge cclk) begin
+            if (pin_go) begin
+                scl <= clk_d;
+                sda <= dat_d;
+            end
+            pin_in <= {scl_in, sda_in};                 // with io_q: two flip-flops
+        end
+`ifdef VERILATOR
+        assign i2c_scl = scl ? 1'bz : 1'b0;
+        assign i2c_sda = sda ? 1'bz : 1'b0;
+        assign scl_in  = i2c_scl;
+        assign sda_in  = i2c_sda;
+`else
+        // output enabled by OUTPUT_ENABLE, not registered; input not registered; pull-up on
+        SB_IO #(.PIN_TYPE(6'b1010_01), .PULLUP(1'b1)) io_scl (
+            .PACKAGE_PIN(i2c_scl), .OUTPUT_ENABLE(!scl), .D_OUT_0(1'b0), .D_IN_0(scl_in));
+        SB_IO #(.PIN_TYPE(6'b1010_01), .PULLUP(1'b1)) io_sda (
+            .PACKAGE_PIN(i2c_sda), .OUTPUT_ENABLE(!sda), .D_OUT_0(1'b0), .D_IN_0(sda_in));
+`endif
+    end endgenerate
+    generate if (!SPI_FLASH && !I2C) begin : g_no_pins
+        /* verilator lint_off UNUSEDSIGNAL */
+        wire unused_pins = pin_go ^ clk_d ^ dat_d;
         /* verilator lint_on UNUSEDSIGNAL */
     end endgenerate
 
@@ -192,7 +238,7 @@ module sloputron #(
         case (daddr[1:0])
             IO_UART_STATUS[1:0]: io_q <= {14'd0, rx_full, tx_busy};
             IO_UART_RX[1:0]:     io_q <= {8'd0, rx_byte};
-            IO_UART_TX[1:0]:     io_q <= {15'd0, miso};    // 0 unless SPI_FLASH
+            IO_UART_TX[1:0]:     io_q <= {14'd0, pin_in};  // 0 unless SPI_FLASH or I2C
             default:             io_q <= '0;
         endcase
     end

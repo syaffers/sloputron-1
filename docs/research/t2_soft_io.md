@@ -4,9 +4,12 @@
 (experiments 1 and 2, 2026-12-09/10): the board runs the demo with no UART hardware.
 The owner decided (2026-12-10): the board keeps the hardware UART by default; the software
 UART stays a parameter (see "Decision"). Experiment 3 (2026-12-11): SPI to the board's own
-flash, from a thread, reads 522 KB/s with no SPI hardware.
+flash, from a thread, reads 522 KB/s with no SPI hardware. Experiment 4 (2026-12-12): a
+thread is an I2C master at 100 kHz, 400 kHz and (beyond the wiring's specification) 1 MHz,
+against two devices modelled on a Teensy 4.1, 21 of 21 board runs right.
 All figures: OSS CAD Suite 2026-11-01 (Yosys 0.70+286, nextpnr-ice40 0.11.1-85-ga2c64799),
-linux-aarch64, one iCEstick.
+linux-aarch64, one iCEstick. Experiment 4's Teensy: arduino-cli 1.6.0, PJRC teensy:avr
+1.62.0.
 
 ## The idea
 A UART transmitter is a small machine that holds a pin high, then low for one bit time
@@ -286,6 +289,151 @@ listening; the program now waits for a byte from the host first.
   run from this flash at full speed; it could be loaded from it (overlays, a bigger data
   set).
 
+## Experiment 4: I2C, against devices on a Teensy (2026-12-12)
+I2C is a different kind of protocol from the UART and SPI. Two wires, SCL (clock) and SDA
+(data), are shared by every device on the bus; each device has a 7-bit address. No one ever
+drives a wire high: a chip either pulls it low or lets go, and pull-up resistors raise it.
+So a device can answer on the master's data wire (ACK: "I am here, I got the byte"), and a
+slow device can hold the clock low until it is ready ("clock stretching"). A START (SDA
+falls while SCL is high) and a STOP (SDA rises while SCL is high) frame each transfer.
+
+**The devices.** The owner has no I2C chip yet, but has a Teensy 4.1 (a 600 MHz
+microcontroller board, 3.3 V like the iCEstick). It is wired to Pmod J2 pins 1 and 2
+through 1 kΩ each, plugged into the board machine's USB, and runs `teensy/i2c_dev`: a
+software I2C target, written for this experiment, that is two devices at once.
+
+| Address | Modelled chip | What it does |
+|---|---|---|
+| 0x50 | 24LC256 EEPROM | 32 KB, 64-byte pages, 2-byte address. A write takes effect at its STOP and then takes 5 ms (the chip's maximum), during which the chip ignores its address, so the master must poll, as with the real chip |
+| 0x76 | BME280 sensor | 256 registers: ID register 0xD0 reads 0x60, as on the real chip; every other register reads its address XOR 0x5A |
+
+It can stretch the clock: with stretching on, after a byte's ninth clock it holds SCL low
+for 1–40 µs, one byte in four (pseudo-random, the same each run). It also times every edge
+with its cycle counter (1.67 ns) and keeps the shortest of each interval the I2C
+specification limits, so the host can check the master's timing on the real wires. The
+host reads its counters and timings over USB. Being software, it can be any device, at
+any address, and misbehave on purpose; no chip can be checked that way.
+
+**Hardware.** A fourth parameter, `I2C`, default 0. Pmod J2 pins 1 and 2 become ports of
+the board design. With 1 they are open drain (the iCE40's I/O cell, output enabled only to
+pull low, its weak pull-up on), on the SPI_FLASH addresses and through the same two
+flip-flops:
+
+| Access | Effect |
+|---|---|
+| store to 0xFFD | SCL pulled low; SDA = bit 15 (0 pulls low, 1 lets go) |
+| store to 0xFFE | SCL let go; SDA = bit 15 |
+| load from 0xFFC | bit 0 = SDA, bit 1 = SCL, as the wires read |
+
+Reading SCL back is what makes clock stretching work: after letting SCL go, the master
+reads it until it is high.
+
+| Board design (16 seeds) | Cells | nextpnr median / worst |
+|---|---:|---|
+| Default, before (2026-12-11) | 406 | 115.3 / 110.4 MHz |
+| Default, with the I2C pins as ports | 406 | 119.9 / 110.4 MHz |
+| `I2C` = 1 | 415 | 118.5 / 107.5 MHz |
+
+**I2C costs 9 cells**, the same as SPI: the same flip-flops plus the second input bit. The
+default design is unchanged (its median moves within its usual spread). `I2C` and
+`SPI_FLASH` share their addresses, so the RTL refuses both at once.
+
+**Software.** `scripts/t2_i2c.py` generates the program for a chosen speed; thread 0 is the
+master and threads 1–3 idle. Every phase of the clock is a counted number of instruction
+slots (44.4 ns each at 90 MHz), set a little above the specification's minimum. One bit
+the master sends:
+
+```
+st  x, [p+1]    ; SDA = bit 15 of x, 300 ns after SCL fell (SCL stays low)
+...             ; wait out the low phase
+st  x, [p+2]    ; let SCL go
+w: ld t, [p]    ; until SCL reads high (a device may hold it low)
+shr t
+shr t           ; C = SCL
+bcc w
+...             ; wait out the high phase
+st  x, [p+1]    ; SCL low, SDA unchanged
+shl x           ; the next bit to bit 15
+```
+
+SDA only ever changes while SCL is low, never in the same store that pulls SCL low, so a
+device cannot mistake a data bit for a START or STOP. The program (730 instructions at
+100 kHz) does, in order: address 0x23, where nobody answers, and report the missing ACK;
+read the BME280's ID and its 26 calibration registers (each a write of the register
+number, a repeated START, a read); write 512 pseudo-random bytes (a 16-bit LFSR) to the
+EEPROM in 8 pages, polling after each until the chip answers again; read them all back in
+one sequential read; send everything to the host over the hardware UART.
+
+**Checked before running.** `t2_i2c.py iss` runs the program in the ISS against a second,
+independent model of the same two devices (in Python), on modelled open-drain wires, and
+times every edge. It passes at all three speeds (64 to 512 bytes), within every minimum.
+Seven planted bugs are caught: ignoring clock stretching (wrong bytes); moving SDA in the
+same store that pulls SCL low ("SCL and SDA changed together"); and a high phase, low
+phase, START hold, STOP setup or bus-free time below its minimum (each named). The model
+has no rise time, so its intervals are the program's own.
+
+**On the board.** One build (seed 1). `run` loads the Teensy, loads the program with
+icebram, resets the Teensy's counters and restarts the FPGA with `iceprog -t`. A run
+passes when all 544 UART bytes are right, the Teensy's EEPROM holds the right 512 bytes
+(CRC-32), every Teensy counter (STARTs, repeated STARTs, STOPs, ACKs, NACKs, polls, bytes
+each way, page writes) matches what the program did, the Teensy missed nothing, every
+shortest interval it measured is within the specification and the clock is at most the
+mode's rate. Data: [`t2_i2c.csv`](t2_i2c.csv).
+
+| Speed | Stretching | Runs | Passed | Fastest clock seen | Polls per run |
+|---|---|---:|---:|---|---:|
+| 100 kHz (Standard-mode) | on | 5 | 5 | 98.9 kHz | 352 |
+| 100 kHz | off | 2 | 2 | 98.1 kHz | 352 |
+| 400 kHz (Fast-mode) | on | 5 | 5 | 399.2 kHz | 1,344 |
+| 400 kHz | off | 2 | 2 | 386.1 kHz | 1,344 |
+| 1 MHz (Fast-mode Plus, beyond the wiring) | on | 5 | 5 | 852.5 kHz | 2,672 |
+| 1 MHz | off | 2 | 2 | 801.3 kHz | 2,672 |
+
+Each run with stretching on saw 266 stretches. The shortest intervals the Teensy measured,
+against the specification's minimums (ns):
+
+| Speed | Low | High | Data setup | START hold | Rep. START setup | STOP setup | Bus free |
+|---|---|---|---|---|---|---|---|
+| 100 kHz | 5,420 (4,700) | 4,666 (4,000) | 4,866 (250) | 4,198 (4,000) | 5,078 (4,700) | 4,535 (4,000) | 4,990 (4,700) |
+| 400 kHz | 1,641 (1,300) | 841 (600) | 1,106 (100) | 691 (600) | 853 (600) | 993 (600) | 1,486 (1,300) |
+| 1 MHz | 506 (500) | 358 (260) | 403 (50) | 288 (260) | 453 (260) | 635 (260) | 590 (500) |
+
+**What limits the clock.** At every speed the measured clock is about 390 ns per period
+slower than the program's low plus high phases (e.g. 400 kHz without stretching: 2,200 ns
+aimed for, 2,590 ns measured; estimate from the three speeds). That is the time from the
+master letting SCL go to the master seeing it high: the rise through the pull-ups (the
+Teensy sees it high about 200 ns after the release, from its low-phase figures), the two
+input flip-flops, and the 4-slot (178 ns) read loop. The master waits for it by design,
+so a slow rise costs speed, not correctness. Fast-mode Plus asks for a rise of at most
+120 ns, which needs pull-ups of about 1 kΩ; here they are 22 kΩ (the Teensy's) and the
+iCE40's weak ones, so 1 MHz runs at about 0.8–0.85 MHz, beyond the specification's wiring,
+and still passes every check.
+
+Runs with stretching show a shorter shortest high phase and a faster fastest clock than
+runs without (e.g. 841 against 926 ns at 400 kHz). The master counts the high phase from
+when it sees SCL high, and its read loop sees that 0–4 slots after the wire rises. When
+the master lets SCL go itself, that delay is the same every time; when the Teensy lets go
+after stretching, it falls anywhere in the loop, so some high phases are up to 178 ns
+shorter. The program's high phase has the margin for it (800 ns aimed for, 600 needed, at
+400 kHz).
+
+Two bugs were found and fixed before these runs; neither was in the hardware. The
+program's poll count was sent with its high byte read from the wrong address (the UART
+routine overwrote the pointer register); the board's first run caught it, because the
+Teensy counted 352 polls and the CPU reported 96, and the full-size ISS run caught it the
+same way. At 1 MHz the Teensy itself missed the first poll after each page write: copying
+the page at the STOP took longer than the 0.6 µs before the next START. Its writes now
+go straight into memory (undone if no STOP comes), and it counts any transfer it finds
+already under way as missed.
+
+**What it shows.**
+- A thread can be an I2C master for 9 cells, with no I2C hardware: Standard-mode and
+  Fast-mode within every timing minimum, clock stretching, repeated STARTs, ACK polling.
+- Its timing is set by the program and checked in the ISS before it runs; on the wires the
+  Teensy found the same intervals plus the bus's rise time.
+- A Teensy makes a good test instrument here: any device, at any address, checked from
+  both sides, with nothing to buy. The same setup can stand in for the next protocols.
+
 ## What it costs
 - **Two threads of four, permanently.** The receiver must always be polling, so thread 1
   does nothing else. The transmitter spends its time in delay loops; at 115,200 baud that
@@ -328,8 +476,9 @@ changes. The options were:
 ## Next
 - If a cell budget ever gets tight (a bigger core, more threads), the software UART is the
   first 106 cells to take back.
-- SPI is done (experiment 3). The owner's parts suggest the next ones (part numbers to be
-  confirmed): the red LED matrix (likely a MAX7219 module: SPI out only, the same send
+- SPI and I2C are done (experiments 3 and 4). The Teensy can model a 1-Wire device (such
+  as a DS18B20) or a UART at any rate in the same way. The owner's parts suggest the next
+  ones (part numbers to be confirmed): the red LED matrix (likely a MAX7219 module: SPI out only, the same send
   code), the ultrasonic sensor (a pulse whose length is the distance: a thread times it to
   4 clocks), a temperature sensor (if it is a one-wire part such as the DS18B20, a timed
   protocol like the UART's), and the LDRs (no ADC: a thread times how long a capacitor takes
@@ -351,4 +500,12 @@ scripts/t2_spiflash.py iss                                   # against a modelle
 scripts/t2_spiflash.py build                                 # SPI_FLASH board design, once
 scripts/t2_spiflash.py run --kb 32 --rounds 5                # writes 1 MB in, reads it back
 scripts/t2_spiflash.py speed --kb 64 --passes 40 --rounds 5  # read rate, host-timed
+
+scripts/fetch_teensy.sh                                       # the Teensy's tools, once
+scripts/t2_i2c.py iss --khz 400                               # against modelled devices
+scripts/t2_i2c.py build && scripts/t2_i2c.py teensy           # I2C board design; Teensy firmware
+scripts/t2_i2c.py run --khz 100 --rounds 5 --csv docs/research/t2_i2c.csv
 ```
+Wiring for experiment 4: Pmod J2 pin 1 to Teensy pin 19 (SCL), pin 2 to pin 18 (SDA), each
+through 1 kΩ; ground through the shared USB host. Never connect either board's 3.3 V or
+5 V pin to the other.
